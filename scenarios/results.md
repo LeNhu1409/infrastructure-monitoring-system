@@ -118,7 +118,19 @@ Sau khi dừng tạo tải, CPU vm-web giảm về 3,44%. Đây là dấu hiệu
 
 Hai kịch bản bổ sung xác nhận Prometheus có thể kích hoạt cả hai mức cảnh báo CPU theo cấu hình hiện tại. Đây là kết quả kiểm chứng bổ sung trên vm-web, không được gộp vào thống kê ba lần kiểm thử lặp lại trước đó.
 
-Lưu ý: các mốc thời gian trên là thời điểm quan sát trạng thái qua truy vấn Prometheus, không phải phép đo Detection time và Resolve time độc lập. Hai lần thử này chưa kiểm chứng cơ chế inhibit của Alertmanager.
+**Kiểm thử cơ chế Inhibit của Alertmanager**
+
+- Mục tiêu: xác minh Alertmanager ức chế cảnh báo Warning khi cảnh báo Critical tương ứng xuất hiện.
+- Môi trường: `vm-web` (`192.168.56.11:9100`).
+- Kịch bản: sử dụng `stress-ng` với 1 CPU worker, tạo tải CPU đạt 100%.
+- Kết quả tại Prometheus: hai alert `HighCpuUsage` với severity `warning` và `critical` đều chuyển sang `firing`.
+- Kết quả tại Alertmanager:
+  - Warning chuyển sang trạng thái `suppressed`.
+  - Trường `inhibitedBy` của Warning chứa fingerprint `9424e63b19c36acc` của alert Critical.
+  - Critical giữ trạng thái `active`.
+- Kết luận: cơ chế Inhibit hoạt động đúng. Khi Critical xuất hiện trên cùng VM, cảnh báo Warning tương ứng được ức chế.
+
+Đây là kiểm thử bổ sung, xác minh cơ chế ức chế cảnh báo thực tế trên Alertmanager, không được gộp vào thống kê Detection time và Resolve time ở các lần kiểm thử trước.
 
 ## 4. Kiểm thử TCP Service Down - Redis và MariaDB
 
@@ -167,7 +179,7 @@ Kết quả cho thấy cơ chế giám sát tình trạng dịch vụ HTTP và T
 - Một lần kiểm thử lịch sử không phát hiện trong 300 giây.
 - Kịch bản tạo tải 30 giây không kích hoạt cảnh báo. Điều này phù hợp với mục tiêu tránh cảnh báo do biến động ngắn, vì luật cảnh báo yêu cầu điều kiện duy trì trong 2 phút.
 
-Trong kiểm thử bổ sung ngày 29/11, mức CPU khoảng 77,51% đã kích hoạt cảnh báo Warning; khi CPU đạt 100%, cảnh báo Critical cũng chuyển sang firing. Kết quả này xác nhận cả hai mức cảnh báo CPU theo cấu hình hiện tại đã được kiểm chứng trên vm-web. Tuy nhiên, cơ chế inhibit giữa Warning và Critical của Alertmanager vẫn chưa được xác minh.
+Trong kiểm thử bổ sung ngày 29/11, mức CPU khoảng 77,51% đã kích hoạt cảnh báo Warning; khi CPU đạt 100%, cảnh báo Critical cũng chuyển sang firing. Kết quả này xác nhận cả hai mức cảnh báo CPU theo cấu hình hiện tại đã được kiểm chứng trên vm-web. Cơ chế inhibit giữa Warning và Critical đã được kiểm thử bổ sung trên Alertmanager. Khi Critical xuất hiện, Warning tương ứng chuyển sang trạng thái suppressed, trong khi Critical vẫn giữ trạng thái active.
 
 ### 5.3. Khả năng phát hiện Disk Full
 
