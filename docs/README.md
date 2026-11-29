@@ -6,7 +6,7 @@ Tài liệu của đề tài N4.7 sắp theo quy trình phân tích, thiết k�
 | Giai đoạn | Tài liệu | Nội dung |
 |---|---|---|
 | Phân tích | [requirements.md](requirements.md) | Phạm vi, bên liên quan, use case, yêu cầu chức năng và phi chức năng, truy vết nghiệm thu |
-| Thiết kế | [architecture.md](architecture.md) | Kiến trúc, luồng dữ liệu, quy ước nhãn, kịch bản lỗi, baseline và cơ sở đặt ngưỡng, hạn chế |
+| Thiết kế | [architecture.md](architecture.md) | Kiến trúc hệ thống, luồng dữ liệu, quy ước nhãn, kịch bản lỗi và các hạn chế |
 | Thiết kế | [architecture.drawio.png](architecture.drawio.png), [architecture.drawio](architecture.drawio) | Sơ đồ kiến trúc (nguồn chỉnh sửa bằng draw.io) |
 | Thiết kế | [baseline_result.md](baseline_result.md), [nab_result.md](nab_result.md) | Kết quả đo baseline và kiểm chứng phương pháp đặt ngưỡng bằng NAB |
 | Triển khai | [../README.md](../README.md) | Dựng lab và quy tắc làm việc |

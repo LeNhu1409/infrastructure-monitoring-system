@@ -24,8 +24,8 @@ groups:
           description: "Kiểm tra kết nối tới {{ $labels.instance }} thất bại trong hơn 30 giây."
 
   # Các luật giám sát tài nguyên.
-  # Ngưỡng tạm thời dựa trên baseline 18 giờ,
-  # chờ thống nhất với UTH và mentor VNPT.
+  # Ngưỡng cảnh báo do nhóm nghiên cứu và đề xuất
+  # dựa trên đặc điểm môi trường lab, baseline và kết quả kiểm thử.
   # Warning và Critical dùng cùng alertname để hỗ trợ inhibit.
   - name: hkdn-resources
     rules:

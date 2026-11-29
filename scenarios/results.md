@@ -1,8 +1,8 @@
 # Kết quả thử nghiệm hệ thống giám sát - N4.7
 
-> Nguồn dữ liệu: `scenarios/results/events.log`.
+> Nguồn dữ liệu: `scenarios/results/events.log`, kết quả truy vấn Prometheus và ghi nhận kiểm thử bổ sung.
 > Báo cáo tổng hợp các lần kiểm thử trên Docker và Linux VM.
-> Các ngưỡng tài nguyên hiện là ngưỡng đề xuất, chờ thống nhất với UTH và mentor VNPT.
+> Các ngưỡng tài nguyên là tham số do nhóm nghiên cứu và đề xuất dựa trên đặc điểm môi trường lab, dữ liệu baseline và kết quả kiểm thử. Nhóm tiếp tục đánh giá, điều chỉnh thông qua các kịch bản thực nghiệm; các ngưỡng này không được xem là tiêu chuẩn chung cho môi trường production.
 
 ## 1. Môi trường thử nghiệm
 
@@ -14,7 +14,7 @@
   - `vm-app`: Python API.
 - Chu kỳ scrape Prometheus: 15 giây.
 - Baseline gần nhất: 18 giờ, bước lấy mẫu 60 giây.
-- Thời gian kiểm thử: 06/11/2026 – 21/11/2026.
+- Thời gian kiểm thử: 06/11/2026 – 29/11/2026.
 
 ### Phương pháp ghi nhận
 
@@ -87,6 +87,37 @@ Phương pháp kiểm thử Disk Full giả lập:
 
 Đây là phép thử mô phỏng độc lập, không ghi đầy filesystem root của VM.
 
+#### 3.3. Kiểm thử bổ sung CPU Warning và Critical - vm-web (29/11/2026)
+
+Mục tiêu: kiểm chứng riêng hai mức cảnh báo CPU Warning 70% và Critical 90% trên vm-web bằng dữ liệu thực tế từ Prometheus.
+
+**Kịch bản 1 – CPU Warning**
+
+- Công cụ: `stress-ng`.
+- Cấu hình: 1 CPU worker, mức tải mục tiêu 75%, thời gian tối đa 240 giây.
+- CPU cao nhất ghi nhận: 77,51%.
+- Cảnh báo `HighCpuUsage` severity `warning` chuyển từ `pending` sang `firing`.
+- Các mẫu trạng thái `firing` được ghi nhận từ 23:08:24 đến 23:09:39 (giờ Việt Nam).
+
+**Kịch bản 2 – CPU Critical**
+
+- Công cụ: `stress-ng`.
+- Cấu hình: 1 CPU worker, mức tải mục tiêu 100%, thời gian tối đa 240 giây.
+- CPU cao nhất ghi nhận: 100%.
+- Cả hai mức Warning và Critical chuyển sang `pending`.
+- Warning được quan sát ở trạng thái `firing` lúc 23:23:50; Critical được quan sát ở trạng thái `firing` lúc 23:24:00.
+- Cả hai cảnh báo tiếp tục ở trạng thái `firing` đến 23:24:50 trong khoảng dữ liệu được ghi nhận.
+
+**Kết quả sau thử nghiệm**
+
+Sau khi dừng tạo tải, CPU vm-web giảm về 3,44%. Đây là dấu hiệu cho thấy tài nguyên đã trở về mức tải thấp sau thử nghiệm. Trạng thái cảnh báo sau khi kết thúc kịch bản Critical chưa được xác minh bằng một truy vấn độc lập.
+
+**Đánh giá**
+
+Hai kịch bản bổ sung xác nhận Prometheus có thể kích hoạt cả hai mức cảnh báo CPU theo cấu hình hiện tại. Đây là kết quả kiểm chứng bổ sung trên vm-web, không được gộp vào thống kê ba lần kiểm thử lặp lại trước đó.
+
+Lưu ý: các mốc thời gian trên là thời điểm quan sát trạng thái qua truy vấn Prometheus, không phải phép đo Detection time và Resolve time độc lập. Hai lần thử này chưa kiểm chứng cơ chế inhibit của Alertmanager.
+
 ## 4. Nhận xét và đánh giá
 
 ### 4.1. Khả năng phát hiện Service Down
@@ -96,7 +127,7 @@ Phương pháp kiểm thử Disk Full giả lập:
 - Resolve time dao động từ 30 đến 33 giây, trung bình 31 giây.
 - API trên `vm-app` cũng đã được phát hiện trong 51 giây ở lần kiểm thử lịch sử.
 
-Kết quả cho thấy cơ chế giám sát tình trạng dịch vụ HTTP hoạt động ổn định trong các lần kiểm thử đã thực hiện.
+Kết quả cho thấy cơ chế giám sát tình trạng dịch vụ HTTP và TCP đã hoạt động trong các kịch bản kiểm thử đã thực hiện. Các lần kiểm thử lặp lại Nginx cũng cho thấy thời gian phát hiện tương đối ổn định.
 
 ### 4.2. Khả năng phát hiện CPU High
 
@@ -106,7 +137,7 @@ Kết quả cho thấy cơ chế giám sát tình trạng dịch vụ HTTP hoạ
 - Một lần kiểm thử lịch sử không phát hiện trong 300 giây.
 - Kịch bản tạo tải 30 giây không kích hoạt cảnh báo. Điều này phù hợp với mục tiêu tránh cảnh báo do biến động ngắn, vì luật cảnh báo yêu cầu điều kiện duy trì trong 2 phút.
 
-Kết quả đợt kiểm thử lặp lại gần nhất đạt 3/3 lần. Tuy nhiên, vẫn cần tiếp tục thử nghiệm trong nhiều điều kiện tải khác nhau để đánh giá độ ổn định.
+Trong kiểm thử bổ sung ngày 29/11, mức CPU khoảng 77,51% đã kích hoạt cảnh báo Warning; khi CPU đạt 100%, cảnh báo Critical cũng chuyển sang firing. Kết quả này xác nhận cả hai mức cảnh báo CPU theo cấu hình hiện tại đã được kiểm chứng trên vm-web. Tuy nhiên, cơ chế inhibit giữa Warning và Critical của Alertmanager vẫn chưa được xác minh.
 
 ### 4.3. Khả năng phát hiện Disk Full
 
@@ -127,7 +158,7 @@ Baseline 18 giờ cho thấy tài nguyên trong điều kiện đo tương đố
 - Disk root sử dụng trung bình khoảng 4,93–5,74%.
 - HTTP probe của API và Nginx đạt tỷ lệ thành công 100% trong khoảng đo.
 
-Các ngưỡng CPU 70/90%, RAM 80/90% và Disk 80/90% hiện là ngưỡng đề xuất để thử nghiệm. Chúng chưa phải ngưỡng tối ưu được tính toán trực tiếp từ baseline và cần được mentor xác nhận.
+Các ngưỡng CPU 70/90%, RAM 80/90% và Disk 80/90% là tham số do nhóm nghiên cứu và đề xuất dựa trên đặc điểm môi trường lab, số liệu baseline và kết quả kiểm thử. Việc lựa chọn các ngưỡng cần được đánh giá qua thực nghiệm; chúng không phải bộ ngưỡng tối ưu hoặc tiêu chuẩn chung cho mọi hệ thống.
 
 ### 4.5. Hạn chế
 
@@ -152,7 +183,7 @@ Các lần kiểm thử lặp lại gần nhất ghi nhận:
 
 Kết quả chứng minh được luồng giám sát, phát hiện cảnh báo và khôi phục đối với ba kịch bản thử nghiệm. Trong đó, Disk Full giả lập đã được kiểm thử thành công sau khi điều chỉnh cơ chế tạo metric.
 
-Tuy nhiên, cần phân biệt kết quả mô phỏng với kiểm thử trên filesystem thật, tiếp tục thu thập baseline dài hơn và xin mentor xác nhận các ngưỡng tài nguyên trước khi kết luận về khả năng vận hành ổn định lâu dài.
+Tuy nhiên, cần phân biệt kết quả mô phỏng với kiểm thử trên filesystem thật, tiếp tục thu thập baseline trong thời gian dài hơn và đánh giá các ngưỡng tài nguyên qua nhiều điều kiện tải khác nhau trước khi kết luận về khả năng vận hành ổn định lâu dài.
 
 ## 6. Minh chứng và tài liệu liên quan
 

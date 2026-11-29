@@ -84,15 +84,15 @@ vagrant ssh vm-app -c "sudo systemctl restart hkdn-api"
 
 ## ServiceDown (critical)
 
-- **Ý nghĩa**: HTTP probe thất bại liên tục quá 30 giây. Luật hiện tại chỉ áp dụng cho job `blackbox-http`.
+- **Ý nghĩa**: HTTP hoặc TCP probe thất bại liên tục quá 30 giây.
 - **Kiểm tra**:
-  - Xem `http://localhost:9090/targets` để xác định probe nào thất bại.
-  - Nếu là Nginx: `vagrant ssh vm-web -c "systemctl status nginx"`.
-  - Nếu là API: `vagrant ssh vm-app -c "systemctl status hkdn-api"`.
-  - Kiểm tra endpoint bằng `curl` tới địa chỉ tương ứng được cấu hình trong `config/blackbox.yml`.
-- **Xử lý**: kiểm tra log dịch vụ bằng `journalctl`, xác định nguyên nhân rồi mới restart dịch vụ.
-- **Có thể là cảnh báo giả khi**: Blackbox Exporter hoặc kết nối mạng nội bộ gặp lỗi trong khi dịch vụ vẫn hoạt động.
-- **Lưu ý**: Redis/MariaDB có TCP probe nhưng hiện chưa được luật `ServiceDown` bao phủ.
+  - Xem `http://localhost:9090/targets` để xác định probe thất bại.
+  - Nginx: `vagrant ssh vm-web -c "systemctl status nginx"`.
+  - API: `vagrant ssh vm-app -c "systemctl status hkdn-api"`.
+  - Redis: `vagrant ssh vm-db -c "systemctl status redis-server"`.
+  - MariaDB: `vagrant ssh vm-db -c "systemctl status mariadb"`.
+- **Xử lý**: kiểm tra log dịch vụ bằng `journalctl`, xác định nguyên nhân rồi mới khởi động lại.
+- **Có thể là cảnh báo giả khi**: Blackbox Exporter hoặc mạng nội bộ gặp lỗi trong khi dịch vụ vẫn hoạt động.
 
 ## Cách phân biệt cảnh báo giả
 
