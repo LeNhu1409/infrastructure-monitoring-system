@@ -18,8 +18,8 @@
 
 ### Phương pháp ghi nhận
 
-- **Detection time:** thời gian từ lúc script bắt đầu chờ cảnh báo sau khi tạo lỗi thành công đến khi phát hiện cảnh báo ở trạng thái `firing`.
-- **Resolve time:** thời gian từ khi bắt đầu khôi phục dịch vụ hoặc tài nguyên đến khi cảnh báo không còn ở trạng thái `firing`.
+- **Detection time:** thời gian từ mốc `START` sau khi thao tác gây lỗi hoàn tất và được xác nhận thành công đến lần polling Prometheus đầu tiên phát hiện cảnh báo ở trạng thái `firing`. Script truy vấn Prometheus API định kỳ mỗi 2 giây.
+- **Resolve time:** thời gian từ mốc `RECOVER` sau khi thao tác khôi phục hoàn tất đến lần polling đầu tiên xác nhận cảnh báo không còn ở trạng thái `firing`. Thời gian đo có độ phân giải xấp xỉ 2 giây.
 - Các kết quả kiểm thử lặp lại gần nhất được tổng hợp riêng, không gộp với các lần thử lịch sử có phương pháp đo hoặc cấu hình khác.
 - Các lần `NOT_DETECTED` không được tính là phát hiện thành công.
 - Các lần lỗi kỹ thuật trước khi xác nhận metric không được tính là lần kiểm thử cảnh báo hoàn chỉnh.
@@ -48,7 +48,9 @@
 | vm-app - API Down | Thành công | 51 giây | 33 giây | ServiceDown |
 
 ### 3.2. Các đợt kiểm thử lặp lại gần nhất
+
 Service Down và Disk Full giả lập được kiểm thử lặp lại ngày 19/11/2026; CPU High được kiểm thử bổ sung ngày 21/11/2026.
+
 #### Service Down - vm-web (Nginx)
 
 | Lần thử | Detection time | Resolve time | Kết quả |
@@ -118,9 +120,37 @@ Hai kịch bản bổ sung xác nhận Prometheus có thể kích hoạt cả ha
 
 Lưu ý: các mốc thời gian trên là thời điểm quan sát trạng thái qua truy vấn Prometheus, không phải phép đo Detection time và Resolve time độc lập. Hai lần thử này chưa kiểm chứng cơ chế inhibit của Alertmanager.
 
-## 4. Nhận xét và đánh giá
+## 4. Kiểm thử TCP Service Down - Redis và MariaDB
 
-### 4.1. Khả năng phát hiện Service Down
+Ngày kiểm thử: 26/11/2026.
+
+Mục tiêu: xác minh `ServiceDown` phát hiện được dịch vụ TCP Redis và MariaDB khi ngừng hoạt động, đồng thời tự khôi phục trạng thái cảnh báo khi dịch vụ hoạt động trở lại.
+
+### 4.1. Redis
+
+- Máy kiểm thử: `vm-db` (`192.168.56.12`).
+- Dịch vụ: Redis (`192.168.56.12:6379`).
+- Thao tác: dừng dịch vụ `redis-server`.
+- Kết quả: `probe_success` chuyển thành `0`; cảnh báo `ServiceDown` chuyển từ `pending` sang `firing`, mức độ `critical`.
+- Khôi phục: khởi động lại Redis; `probe_success` trở về `1` và cảnh báo không còn ở trạng thái `firing`.
+
+### 4.2. MariaDB
+
+- Máy kiểm thử: `vm-db` (`192.168.56.12`).
+- Dịch vụ: MariaDB (`192.168.56.12:3306`).
+- Thao tác: dừng dịch vụ `mariadb`.
+- Kết quả: `probe_success` chuyển thành `0`; cảnh báo `ServiceDown` chuyển từ `pending` sang `firing`, mức độ `critical`.
+- Khôi phục: khởi động lại MariaDB; `probe_success` trở về `1` và cảnh báo không còn ở trạng thái `firing`.
+
+### 4.3. Đánh giá
+
+Cả Redis và MariaDB đều được phát hiện khi mất kết nối TCP và cảnh báo được giải quyết sau khi dịch vụ khôi phục. Kết quả xác nhận luật `ServiceDown` hiện hỗ trợ cả HTTP probe và TCP probe.
+
+Lưu ý: lần kiểm thử này xác nhận trạng thái phát hiện và khôi phục; chưa ghi nhận thời gian phát hiện thực tế bằng phép đo riêng.
+
+## 5. Nhận xét và đánh giá
+
+### 5.1. Khả năng phát hiện Service Down
 
 - Nginx trên `vm-web` được phát hiện thành công trong cả 3 lần kiểm thử lặp lại.
 - Detection time dao động từ 63 đến 66 giây, trung bình 64,67 giây.
@@ -129,7 +159,7 @@ Lưu ý: các mốc thời gian trên là thời điểm quan sát trạng thái
 
 Kết quả cho thấy cơ chế giám sát tình trạng dịch vụ HTTP và TCP đã hoạt động trong các kịch bản kiểm thử đã thực hiện. Các lần kiểm thử lặp lại Nginx cũng cho thấy thời gian phát hiện tương đối ổn định.
 
-### 4.2. Khả năng phát hiện CPU High
+### 5.2. Khả năng phát hiện CPU High
 
 - Ba lần kiểm thử lặp lại gần nhất đều phát hiện `HighCpuUsage`.
 - Detection time trung bình là 171 giây.
@@ -139,7 +169,7 @@ Kết quả cho thấy cơ chế giám sát tình trạng dịch vụ HTTP và T
 
 Trong kiểm thử bổ sung ngày 29/11, mức CPU khoảng 77,51% đã kích hoạt cảnh báo Warning; khi CPU đạt 100%, cảnh báo Critical cũng chuyển sang firing. Kết quả này xác nhận cả hai mức cảnh báo CPU theo cấu hình hiện tại đã được kiểm chứng trên vm-web. Tuy nhiên, cơ chế inhibit giữa Warning và Critical của Alertmanager vẫn chưa được xác minh.
 
-### 4.3. Khả năng phát hiện Disk Full
+### 5.3. Khả năng phát hiện Disk Full
 
 - Hai lần kiểm thử lịch sử với cảnh báo `DiskSpaceLow` có một lần không phát hiện trong 420 giây và một lần phát hiện sau 329 giây.
 - Sau khi điều chỉnh phương pháp kiểm thử sang filesystem loop và metric mô phỏng, cả 3 lần thử gần nhất đều phát hiện `DiskSpaceLowSimulated`.
@@ -149,7 +179,7 @@ Trong kiểm thử bổ sung ngày 29/11, mức CPU khoảng 77,51% đã kích h
 
 Kết quả mới chứng minh được luồng phát hiện và khôi phục đối với metric dung lượng giả lập. Tuy nhiên, không nên xem đây là bằng chứng rằng cảnh báo `DiskSpaceLow` trên filesystem thật đã được xác minh hoàn toàn.
 
-### 4.4. Đối chiếu với Baseline
+### 5.4. Đối chiếu với Baseline
 
 Baseline 18 giờ cho thấy tài nguyên trong điều kiện đo tương đối ổn định:
 
@@ -160,7 +190,7 @@ Baseline 18 giờ cho thấy tài nguyên trong điều kiện đo tương đố
 
 Các ngưỡng CPU 70/90%, RAM 80/90% và Disk 80/90% là tham số do nhóm nghiên cứu và đề xuất dựa trên đặc điểm môi trường lab, số liệu baseline và kết quả kiểm thử. Việc lựa chọn các ngưỡng cần được đánh giá qua thực nghiệm; chúng không phải bộ ngưỡng tối ưu hoặc tiêu chuẩn chung cho mọi hệ thống.
 
-### 4.5. Hạn chế
+### 5.5. Hạn chế
 
 - Baseline mới được thu thập trong 18 giờ, chưa đại diện đầy đủ cho chu kỳ hoạt động 24 giờ hoặc tải dài hạn.
 - Chu kỳ lấy mẫu baseline là 60 giây nên có thể bỏ qua một số biến động ngắn.
@@ -169,7 +199,7 @@ Các ngưỡng CPU 70/90%, RAM 80/90% và Disk 80/90% là tham số do nhóm ngh
 - Một số log lịch sử ghi `RESOLVED` ngay sau `NOT_DETECTED` với thời gian 0 giây do cách ghi nhận của phiên bản script cũ. Những dòng này không được xem là bằng chứng cảnh báo đã phát hiện thành công.
 - Ngày 19/11 có một lần lỗi `textfile_metric_not_visible` trước khi hoàn tất điều chỉnh cách ghi metric. Đây là lỗi kỹ thuật trong quá trình chuẩn bị kiểm thử, không được tính vào ba lần kiểm thử Disk Full thành công.
 
-## 5. Kết luận
+## 6. Kết luận
 
 Hệ thống đã triển khai thu thập metric từ ba Linux VM, theo dõi trạng thái dịch vụ và phát cảnh báo khi phát sinh các tình huống bất thường.
 
@@ -185,7 +215,7 @@ Kết quả chứng minh được luồng giám sát, phát hiện cảnh báo v
 
 Tuy nhiên, cần phân biệt kết quả mô phỏng với kiểm thử trên filesystem thật, tiếp tục thu thập baseline trong thời gian dài hơn và đánh giá các ngưỡng tài nguyên qua nhiều điều kiện tải khác nhau trước khi kết luận về khả năng vận hành ổn định lâu dài.
 
-## 6. Minh chứng và tài liệu liên quan
+## 7. Minh chứng và tài liệu liên quan
 
 - Log kiểm thử: `scenarios/results/events.log`.
 - Báo cáo Baseline: `docs/baseline_result.md`.
@@ -194,31 +224,3 @@ Tuy nhiên, cần phân biệt kết quả mô phỏng với kiểm thử trên 
 - Dashboard: `dashboards/host-service-overview.json`.
 - Kiến trúc hệ thống: `docs/architecture.md`.
 - Ảnh Grafana và Alertmanager: bổ sung khi hoàn thiện bộ minh chứng.
-
-## 7. Kiểm thử TCP Service Down - Redis và MariaDB
-
-Ngày kiểm thử: 26/11/2026.
-
-Mục tiêu: xác minh `ServiceDown` phát hiện được dịch vụ TCP Redis và MariaDB khi ngừng hoạt động, đồng thời tự khôi phục trạng thái cảnh báo khi dịch vụ hoạt động trở lại.
-
-### 7.1. Redis
-
-- Máy kiểm thử: `vm-db` (`192.168.56.12`).
-- Dịch vụ: Redis (`192.168.56.12:6379`).
-- Thao tác: dừng dịch vụ `redis-server`.
-- Kết quả: `probe_success` chuyển thành `0`; cảnh báo `ServiceDown` chuyển từ `pending` sang `firing`, mức độ `critical`.
-- Khôi phục: khởi động lại Redis; `probe_success` trở về `1` và cảnh báo không còn ở trạng thái `firing`.
-
-### 7.2. MariaDB
-
-- Máy kiểm thử: `vm-db` (`192.168.56.12`).
-- Dịch vụ: MariaDB (`192.168.56.12:3306`).
-- Thao tác: dừng dịch vụ `mariadb`.
-- Kết quả: `probe_success` chuyển thành `0`; cảnh báo `ServiceDown` chuyển từ `pending` sang `firing`, mức độ `critical`.
-- Khôi phục: khởi động lại MariaDB; `probe_success` trở về `1` và cảnh báo không còn ở trạng thái `firing`.
-
-### 7.3. Đánh giá
-
-Cả Redis và MariaDB đều được phát hiện khi mất kết nối TCP và cảnh báo được giải quyết sau khi dịch vụ khôi phục. Kết quả xác nhận luật `ServiceDown` hiện hỗ trợ cả HTTP probe và TCP probe.
-
-Lưu ý: lần kiểm thử này xác nhận trạng thái phát hiện và khôi phục; chưa ghi nhận thời gian phát hiện thực tế bằng phép đo riêng.

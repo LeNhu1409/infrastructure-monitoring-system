@@ -1,6 +1,6 @@
 # Kịch bản demo (khoảng 7 đến 8 phút)
 
-> Các chỗ có dấu `___` điền sau khi chạy kịch bản chính thức; không đọc số ước tính. Ngưỡng cảnh báo hiện là bản nháp chờ thống nhất với UTH và mentor VNPT.
+> Các chỗ có dấu `___` điền sau khi chạy kịch bản chính thức; không đọc số ước tính. Ngưỡng cảnh báo là mức đề xuất do nhóm nghiên cứu dựa trên đặc điểm môi trường lab, kết quả baseline và các kịch bản kiểm thử. Đây chưa phải ngưỡng tiêu chuẩn áp dụng chung cho môi trường production.
 
 ## Chuẩn bị trước buổi demo
 
@@ -50,7 +50,7 @@ Lấy số liệu từ `scenarios/results/events.log` sau khi chạy kịch bả
 
 ## Câu hỏi thường gặp
 
-- **Vì sao chọn ngưỡng này?** Baseline lab phản ánh môi trường thử nghiệm, không đại diện tải production. Ngưỡng hiện là mức đề xuất vận hành, được kiểm chứng bằng kịch bản và NAB, chờ thống nhất với mentor.
+- **Vì sao chọn ngưỡng này?** Baseline lab phản ánh môi trường thử nghiệm, không đại diện tải production. Ngưỡng được nhóm đề xuất dựa trên đặc điểm môi trường lab, baseline và kết quả kiểm thử. NAB được sử dụng để đánh giá phương pháp lựa chọn ngưỡng và thời gian duy trì cảnh báo, không phải công cụ trực tiếp xác định ngưỡng cho lab. Các ngưỡng này chưa phải tiêu chuẩn chung cho production.
 - **NAB dùng để làm gì?** So sánh các cách đặt ngưỡng và thời gian giữ `for:` thông qua số cảnh báo giả và số sự cố phát hiện được; không lấy trực tiếp số liệu NAB làm ngưỡng cho lab.
 - **CPU spike ngắn có ý nghĩa gì?** Kiểm tra khả năng lọc đỉnh CPU ngắn bằng thời gian giữ `for:`, tránh phát sinh cảnh báo `firing` không cần thiết.
 - **Thông báo gửi đi đâu?** Hiện xem trên Alertmanager và Grafana; gửi Telegram là phần mở rộng (xem `docs/telegram-notification.md`).
