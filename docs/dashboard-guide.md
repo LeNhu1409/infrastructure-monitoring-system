@@ -7,7 +7,7 @@ Dashboard theo dõi máy chủ, dịch vụ, container và cảnh báo trong lab
 - **Máy chủ (instance):** lọc dữ liệu host; chọn `All` để xem tất cả.
 - **Dịch vụ:** lọc trạng thái kiểm tra HTTP từ Blackbox Exporter.
 - **Container (id):** lọc CPU/RAM container theo nhãn `id` của cAdvisor.
-- **Mountpoint:** chọn phân vùng cần xem khi panel Disk có nhiều mountpoint.
+- **Mountpoint:** mặc định là `All`; chọn một mountpoint có trong danh sách để biểu đồ Disk gọn và dễ đọc. Chú giải filesystem gồm máy chủ và mountpoint; dòng Disk giả lập có chú giải riêng và cũng tuân theo bộ lọc này.
 - Dùng bộ chọn thời gian của Grafana để đổi khoảng xem; có thể tạm dừng/làm mới dashboard từ thanh công cụ Grafana.
 
 ## Bố cục dashboard

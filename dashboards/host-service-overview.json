@@ -113,11 +113,11 @@
           "uid": "prometheus"
         },
         "definition": "label_values(node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay|squashfs|ramfs|devtmpfs|fuse.*|nsfs\"}, mountpoint)",
-        "description": "Chọn mountpoint cần theo dõi để tránh nhiều filesystem ảo.",
+        "description": "Chọn một mountpoint để xem gọn; chọn All để xem toàn bộ.",
         "hide": 0,
         "includeAll": true,
         "allValue": ".*",
-        "multi": true,
+        "multi": false,
         "name": "mountpoint",
         "options": [],
         "query": {
@@ -430,12 +430,12 @@
         {
           "refId": "A",
           "expr": "(1 - node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay|squashfs|ramfs|devtmpfs|fuse.*|nsfs\", instance=~\"$instance\", mountpoint=~\"$mountpoint\"} / node_filesystem_size_bytes{fstype!~\"tmpfs|overlay|squashfs|ramfs|devtmpfs|fuse.*|nsfs\", instance=~\"$instance\", mountpoint=~\"$mountpoint\"}) * 100",
-          "legendFormat": "{{mountpoint}}"
+          "legendFormat": "{{instance}} - {{mountpoint}}"
         },
         {
           "refId": "B",
           "expr": "hkdn_sim_disk_used_percent{mountpoint=~\"$mountpoint\"}",
-          "legendFormat": "giả lập {{mountpoint}}"
+          "legendFormat": "giả lập {{instance}} - {{mountpoint}}"
         }
       ],
       "fieldConfig": {
