@@ -9,6 +9,39 @@ Hệ thống sử dụng 4 Exporter:
 - Redis Exporter: Thu thập thông tin trạng thái, bộ nhớ, kết nối và hoạt động của Redis.
 - Tài liệu tổng hợp 25 Metric tiêu biểu được thu thập từ 4 Exporter. Các Metric của Node Exporter được kiểm chứng trên nhiều máy chủ (`lab-host-1`, `vm-web`, `vm-db` và `vm-app`). Trong đó, ba máy chủ VM (`vm-web`, `vm-db`, `vm-app`) hiện được cấu hình chung trong job `node` của Prometheus.
 
+### 1.1. Nguồn thu thập Metric và Prometheus Targets
+
+Hệ thống sử dụng Prometheus để thu thập Metric từ bốn Exporter chính: Node Exporter, cAdvisor, Blackbox Exporter và Redis Exporter. Các cấu hình scrape được khai báo trong file `config/prometheus.yml`, với chu kỳ thu thập mặc định là 15 giây.
+
+|     Exporter      | Job Prometheus |         Target           | Đối tượng giám sát                 |
+|       ---         |      ---       |          ---             |          ---                       |
+| Node Exporter     | `node`         | `node-exporter:9100`     | Máy chủ `lab-host-1`               |
+| Node Exporter     | `node`         | `192.168.56.11:9100`     | Máy ảo `vm-web`                    |
+| Node Exporter     | `node`         | `192.168.56.12:9100`     | Máy ảo `vm-db`                     |
+| Node Exporter     | `node`         | `192.168.56.13:9100`     | Máy ảo `vm-app`                    |
+| cAdvisor          | `cadvisor`     | `cadvisor:8080`          | Container Docker trên `lab-host-1` |
+| Redis Exporter    | `redis`        | `192.168.56.12:9121`     | Redis trên `vm-db`                 |
+| Prometheus        | `prometheus`   | `localhost:9090`         | Giám sát chính Prometheus          |
+| Blackbox Exporter | `blackbox-http`| `blackbox-exporter:9115` | Kiểm tra các Endpoint HTTP         |
+| Blackbox Exporter | `blackbox-tcp` | `blackbox-exporter:9115` | Kiểm tra các Endpoint TCP          |
+
+**Các Endpoint được Blackbox Exporter kiểm tra:**
+
+| Giao thức |        Endpoint                    |      Dịch vụ         |
+|   ---     |           ---                      |        ---           |
+|   HTTP    | `http://demo-web:80`               | Demo Web             |
+|   HTTP    | `http://192.168.56.11:80`          | Nginx trên `vm-web`  |
+|   HTTP    | `http://192.168.56.13:8000/health` | API trên `vm-app`    |
+|   TCP     | `192.168.56.12:6379`               | Redis trên `vm-db`   |
+| TCP       | `192.168.56.12:3306`               | MariaDB trên `vm-db` |
+
+**Ghi chú:**
+- Job `node` sử dụng chung cho máy chủ `lab-host-1` và ba máy ảo. Các máy chủ được phân biệt bằng label `host`.
+- cAdvisor chỉ thu thập thông tin container Docker trên `lab-host-1`; tài nguyên cấp hệ điều hành của các máy ảo được theo dõi bằng Node Exporter.
+- Redis Exporter cung cấp Metric hoạt động của Redis trên `vm-db`.
+- Blackbox Exporter kiểm tra khả năng truy cập của các dịch vụ thông qua HTTP và TCP. Prometheus lấy kết quả kiểm tra thông qua target `blackbox-exporter:9115`.
+- Ngoài bốn Exporter trên, Prometheus còn có job `prometheus` với target `localhost:9090` để tự giám sát hoạt động của chính nó.
+
 ## 2. Node Exporter
 - Node Exporter được sử dụng để thu thập thông tin tài nguyên và trạng thái hoạt động của các máy chủ đang được giám sát, bao gồm CPU, RAM, Disk, Network và Uptime.
 
@@ -104,7 +137,7 @@ node_time_seconds - node_boot_time_seconds
 rate(container_cpu_usage_seconds_total{cpu="total",id="/docker"}[1m]) * 100
 ```
 
-- **Giá trị thực tế:** 1.0658892972
+- **Giá trị thực tế:** 1.0138589229
 
 ### 3.2. Docker cgroup Memory Usage
 - **Ý nghĩa:** Lượng bộ nhớ đang được sử dụng bởi cgroup /docker.
@@ -115,7 +148,7 @@ rate(container_cpu_usage_seconds_total{cpu="total",id="/docker"}[1m]) * 100
 container_memory_usage_bytes{id="/docker"}
 ```
 
-- **Giá trị thực tế:** 461164544
+- **Giá trị thực tế:** 503603200
 
 ### 3.3. Root cgroup Network Receive Rate (eth0)
 - **Ý nghĩa:** Tốc độ nhận dữ liệu mạng của root cgroup trên giao diện eth0.
@@ -125,7 +158,7 @@ container_memory_usage_bytes{id="/docker"}
 ```promql
 rate(container_network_receive_bytes_total{id="/",interface="eth0"}[1m])
 ```
-- **Giá trị thực tế:** 2293.29327084781
+- **Giá trị thực tế:** 5871.331975206969
 
 ### 3.4. Root cgroup Network Transmit Rate (eth0)
 - **Ý nghĩa:** Tốc độ gửi dữ liệu mạng của root cgroup trên giao diện eth0.
@@ -135,7 +168,7 @@ rate(container_network_receive_bytes_total{id="/",interface="eth0"}[1m])
 ```promql
 rate(container_network_transmit_bytes_total{id="/",interface="eth0"}[1m])
 ```
-- **Giá trị thực tế:** 11443.0947122255
+- **Giá trị thực tế:** 13158.946810227562
 
 ### 3.5. Docker Disk Read Rate (/dev/sdd)
 - **Ý nghĩa:** Tốc độ đọc dữ liệu từ thiết bị lưu trữ /dev/sdd của cgroup /docker.
@@ -154,7 +187,7 @@ rate(container_fs_reads_bytes_total{id="/docker",device="/dev/sdd"}[1m])
 ```promql
 rate(container_fs_writes_bytes_total{id="/docker",device="/dev/sdd"}[1m])
 ```
-- **Giá trị thực tế:** 1789.7013523256
+- **Giá trị thực tế:** 3463.7351200156118
 
 **Ghi chú:** Các Metric Network sử dụng root cgroup (id="/") và giao diện mạng eth0. Các Metric Disk I/O sử dụng cgroup /docker và thiết bị /dev/sdd. Các giá trị thực tế là kết quả ghi nhận tại thời điểm thu thập.
 
@@ -170,20 +203,20 @@ rate(container_fs_writes_bytes_total{id="/docker",device="/dev/sdd"}[1m])
 5. **Phạm vi giám sát:** cAdvisor hiện thu thập metric từ Docker host `lab-host-1` thông qua target `cadvisor:8080`. Ba máy ảo `vm-web`, `vm-db` và `vm-app` chưa có cAdvisor riêng; tài nguyên cấp hệ điều hành của các VM được theo dõi bằng Node Exporter.
 
 ## 5. Blackbox Exporter
-- Blackbox Exporter được sử dụng để kiểm tra trạng thái hoạt động và khả năng truy cập của các Endpoint dịch vụ thông qua các giao thức như HTTP và TCP.
-- Trong mô hình hiện tại, Blackbox Exporter được cấu hình để kiểm tra 5 Endpoint, bao gồm:
+- Blackbox Exporter được sử dụng để kiểm tra trạng thái hoạt động và khả năng truy cập của các Endpoint dịch vụ thông qua các giao thức HTTP và TCP.
+- Trong mô hình hiện tại, Blackbox Exporter được cấu hình để kiểm tra 5 Endpoint:
 
-| Giao thức| Endpoint                           | Dịch vụ           |
-|  ---     |     ---                            |   ---             |
-| HTTP     | `http://demo-web:80`               | Demo Web          |
-| HTTP     | `http://192.168.56.11:80`          | Nginx trên vm-web |
-| HTTP     | `http://192.168.56.13:8000/health` | API trên vm-app   |
-| TCP      | `192.168.56.12:6379`               | Redis trên vm-db  |
-| TCP      | `192.168.56.12:3306`               | MariaDB trên vm-db|
+| Giao thức | Endpoint | Dịch vụ |
+|---|---|---|
+| HTTP | `http://demo-web:80` | Demo Web |
+| HTTP | `http://192.168.56.11:80` | Nginx trên vm-web |
+| HTTP | `http://192.168.56.13:8000/health` | API trên vm-app |
+| TCP | `192.168.56.12:6379` | Redis trên vm-db |
+| TCP | `192.168.56.12:3306` | MariaDB trên vm-db |
 
 - Prometheus thu thập kết quả kiểm tra thông qua hai job `blackbox-http` và `blackbox-tcp`.
 - Các metric của Blackbox Exporter phản ánh khả năng truy cập và trạng thái dịch vụ, không phản ánh mức sử dụng CPU, RAM hay Disk của máy chủ.
-- Các metric minh họa bên dưới ghi nhận kết quả kiểm tra Endpoint `demo-web` tại thời điểm thu thập.
+- Kết quả dưới đây ghi nhận trạng thái kiểm tra các Endpoint tại thời điểm thu thập.
 
 ### 5.1. Probe Success
 - **Ý nghĩa:** Kiểm tra Endpoint có truy cập thành công hay không.
@@ -191,9 +224,10 @@ rate(container_fs_writes_bytes_total{id="/docker",device="/dev/sdd"}[1m])
 - **PromQL:**
 
 ```promql
-probe_success{service="demo-web"}
+probe_success
 ```
-- **Giá trị thực tế:** 1
+
+- **Kết quả thực tế:** Cả 5 Endpoint đều có giá trị `1`.
 - **Ghi chú:** Giá trị `1` nghĩa là kiểm tra thành công, `0` nghĩa là kiểm tra thất bại.
 
 ### 5.2. HTTP Status Code
@@ -202,10 +236,11 @@ probe_success{service="demo-web"}
 - **PromQL:**
 
 ```promql
-probe_http_status_code{service="demo-web"}
+probe_http_status_code
 ```
-- **Giá trị thực tế:** 200
-- **Ghi chú:** Mã `200` cho biết yêu cầu HTTP được xử lý thành công.
+
+- **Kết quả thực tế:** Cả 3 Endpoint sử dụng HTTP đều trả về mã `200`.
+- **Ghi chú:** Mã `200` cho biết yêu cầu HTTP được xử lý thành công. Metric này không áp dụng cho hai Endpoint TCP Redis và MariaDB.
 
 ### 5.3. Probe Duration
 - **Ý nghĩa:** Thời gian thực hiện một lần kiểm tra Endpoint.
@@ -213,10 +248,10 @@ probe_http_status_code{service="demo-web"}
 - **PromQL:**
 
 ```promql
-probe_duration_seconds{service="demo-web"}
+probe_duration_seconds
 ```
-- **Giá trị thực tế:** 0.001888976
-- **Ghi chú:** Giá trị thể hiện thời gian kiểm tra Endpoint, có thể thay đổi theo từng lần đo.
+
+- **Ghi chú:** Giá trị thể hiện tổng thời gian thực hiện một lần kiểm tra Endpoint, có thể thay đổi theo từng lần đo.
 
 ## 6. Redis Exporter
 - Redis Exporter thu thập các metric về trạng thái, bộ nhớ, kết nối và hoạt động của Redis trên máy chủ `vm-db`.
@@ -269,7 +304,7 @@ redis_connected_clients{host="vm-db"}
 redis_commands_processed_total{host="vm-db"}
 ```
 
-- **Giá trị thực tế:** 914
+- **Giá trị thực tế:** 1112
 - **Ghi chú:** Đây là bộ đếm tích lũy, giá trị tăng theo số lệnh Redis xử lý.
 
 ### 6.5. Cache Hits
@@ -305,7 +340,7 @@ redis_keyspace_misses_total{host="vm-db"}
 redis_db_keys{host="vm-db"}
 ```
 
-- **Giá trị thực tế:** 0
+- **Giá trị thực tế:** 0 ở db0–db15
 - **Ghi chú:** Các database được kiểm tra (db0 đến db15) đều chưa có key.
 
 ### 6.8. Redis Uptime
@@ -317,7 +352,7 @@ redis_db_keys{host="vm-db"}
 redis_uptime_in_seconds{host="vm-db"}
 ```
 
-- **Giá trị thực tế:** 3150 Seconds (s) (khoảng 52 phút 30 giây)
+- **Giá trị thực tế:** 3461 Seconds (s) (khoảng 57 phút 41 giây)
 - **Ghi chú:** Thời gian hoạt động được tính từ lần khởi động Redis gần nhất.
 
 ## 7. Kết quả thu thập Metric từ lab-host-1 trong môi trường hiện tại
