@@ -1,0 +1,26 @@
+[Unit]
+Description=N4.7 Cloud HTTP Workload Generator
+After=network.target nginx.service
+Wants=nginx.service
+
+[Service]
+Type=simple
+User=n47-loadgen
+Group=n47-loadgen
+ExecStart=/usr/bin/python3 -B /opt/n47-loadgen/workload.py
+Restart=on-failure
+RestartSec=10
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+MemoryMax=64M
+CPUQuota=10%
+
+[Install]
+WantedBy=multi-user.target
