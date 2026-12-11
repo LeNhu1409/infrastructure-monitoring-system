@@ -92,9 +92,11 @@ docker compose ps  # kiểm tra đủ 7 container ở trạng thái Up
 ### 4. Thao tác vận hành nhanh
 - **Nạp lại cấu hình Prometheus** sau khi sửa `config/prometheus.yml` hoặc `config/alert.rules.yml`:
   ```bash
+  curl -X POST http://localhost:9090/-/reload
+  # hoặc khởi động lại container: 
   docker compose restart prometheus
   ```
-- **Bật cảnh báo Telegram (tùy chọn):** Thực hiện theo hướng dẫn tại `docs/telegram-notification.md` (lưu token cục bộ trong `secrets/`, không commit lên Git).
+- **Bật cảnh báo Telegram (tùy chọn):** Thực hiện theo hướng dẫn tại docs/telegram-notification.md (lưu token cục bộ tại secrets/telegram_token, bổ sung mount ./secrets:/etc/alertmanager/secrets:ro khi bật và không commit lên Git).
 - **Dừng toàn bộ lab:**
   ```bash
   docker compose down          # thêm -v nếu muốn xóa dữ liệu metric đã lưu
@@ -102,27 +104,31 @@ docker compose ps  # kiểm tra đủ 7 container ở trạng thái Up
   ```
 
 ### 5. Xử lý lỗi thường gặp
-- Lỗi Hay tao file .env tu .env.example khi chạy docker compose up -d: Chưa tạo file `.env`. Chạy lại `cp .env.example .env` và kiểm tra biến `GRAFANA_ADMIN_PASSWORD` không bị để trống.
-- Lỗi trùng cổng (port is already allocated): Một ứng dụng khác trên máy đang dùng cổng 3000, 8080, 8081, 9090 hoặc 9093. Dừng ứng dụng đang chiếm cổng trước khi bật lab.
+- Lỗi *Hay tao file .env tu .env.example* khi chạy `docker compose up -d`: Chưa tạo tệp .env hoặc để trống GRAFANA_ADMIN_PASSWORD. Chạy lại `cp .env.example .env` và điền mật khẩu hợp lệ.
+- Lỗi trùng cổng (*port is already allocated*): Một ứng dụng khác trên máy đang dùng cổng 3000, 8080, 8081, 9090 hoặc 9093. Dừng ứng dụng đang chiếm cổng trước khi bật lab.
 - Lỗi `\r: command not found` khi chạy script `.sh` trên Windows: File bị chuyển sang định dạng xuống dòng CRLF. Chạy trên WSL/Git Bash hoặc chuyển về LF bằng `sed -i 's/\r$//' <ten-file.sh>`.
-- Target của 3 VM hiển thị DOWN trong Prometheus: Kiểm tra *vagrant status* để chắc chắn 3 VM đang chạy và mạng host-only `192.168.56.0/24` không bị tường lửa máy host chặn.
+- Target của 3 VM hiển thị DOWN trong Prometheus: Kiểm tra `vagrant status` để chắc chắn 3 VM đang chạy và mạng host-only `192.168.56.0/24` không bị tường lửa máy host chặn.
+- Lỗi ảo hóa khi chạy `vagrant up` trên Windows: Kiểm tra xung đột giữa VirtualBox với Hyper-V/WSL2 theo ghi chú trong `docs/vm-environment.md`.
+- Cảnh báo `HighCpuUsage` tự bật khi chưa chạy tải: Có thể do tiến trình cập nhật ngầm của Ubuntu (unattended-upgrades, dpkg) chạy trên VM 1 vCPU; xem hướng dẫn xử lý tại *Mục 5* của `docs/runbook.md`.
 
 
 ## Cấu trúc thư mục
 
-*(Cập nhật sau)*
 ```
-├── docker-compose.yml
-├── .env.example
-├── config/            # prometheus.yml, alert.rules.yml, alertmanager.yml, blackbox.yml
-├── grafana/           # provisioning: tự nạp datasource và dashboard
-├── dashboards/        # file JSON dashboard export từ Grafana
-├── scenarios/         # script mô phỏng lỗi + bảng kết quả
-├── docs/              # kiến trúc, runbook, mẫu biên bản họp, nhật ký góp ý PM
-└── reports/           # báo cáo tuần/tháng (nếu lưu trên repo)
+├── docker-compose.yml       # triển khai Monitoring Stack (7 container)
+├── .env.example             # mẫu biến môi trường (copy sang .env khi chạy)
+├── .github/workflows/       # quy trình CI kiểm tra cú pháp cấu hình (promtool)
+├── config/                  # prometheus.yml, alert.rules.yml, alertmanager.yml, blackbox.yml, alertmanager.telegram.example.yml
+├── vagrant/                 # vagrantfile và provision/ (common.sh, web.sh, db.sh, app.sh) cho 3 VM
+├── grafana/provisioning/    # tự động nạp datasource (Prometheus) và thư mục dashboard HKDN N4.7
+├── dashboards/              # JSON dashboard export từ Grafana (host-service-overview.json)
+├── scenarios/               # kịch bản mô phỏng lỗi 
+├── tools/                   # script đo baseline (Baseline/baseline.py) và đánh giá NAB (nab_threshold_eval.py)
+├── docs/                    # kiến trúc, yêu cầu, baseline, môi trường VM, runbook, tích hợp, demo                 
 ```
 
 #### Tài liệu chính trong docs/:
+- Tổng quan tài liệu: README.md
 - Phân tích & thiết kế: `docs/requirements.md`, `docs/architecture.md`, `docs/baseline_result.md`, `docs/nab_result.md`
 - Triển khai & vận hành: `docs/vm-environment.md`, `docs/runbook.md`, `docs/telegram-notification.md`
 - Kiểm thử & demo: `docs/integration_check.md`, `docs/demo-script.md`
