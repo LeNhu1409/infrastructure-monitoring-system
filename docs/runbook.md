@@ -9,7 +9,7 @@ Cách dùng: xem tên cảnh báo (`alertname`), máy chủ (`host`/`instance`) 
     - `vm-web` (`192.168.56.11`): `nginx` (`:80`), `prometheus-node-exporter` (`:9100`).
     - `vm-db` (`192.168.56.12`): `redis-server` (`:6379`), `mariadb` (`:3306`), `prometheus-node-exporter` (`:9100`), `redis-exporter` (`:9121`), điểm mount giả lập `/mnt/hkdn-small-disk`.
     - `vm-app` (`192.168.56.13`): Python API `hkdn-api` (`:8000/health`), `prometheus-node-exporter` (`:9100`).
-  - ** Hệ thống giám sát (Docker Compose trên host / WSL2):**
+  - **Hệ thống giám sát (Docker Compose trên host / WSL2):**
     - Grafana (biểu đồ & lịch sử cảnh báo): `http://localhost:3000` (`hkdn-grafana`)
     - Alertmanager (quản lý & tạm ẩn cảnh báo): `http://localhost:9093` (`hkdn-alertmanager`)
     - Prometheus (targets, luật & metric): `http://localhost:9090` (`hkdn-prometheus`)

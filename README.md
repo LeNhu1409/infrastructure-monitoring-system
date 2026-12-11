@@ -128,7 +128,7 @@ docker compose ps  # kiểm tra đủ 7 container ở trạng thái Up
 ```
 
 #### Tài liệu chính trong docs/:
-- Tổng quan tài liệu: README.md
+- Tổng quan tài liệu: `docs/README.md`
 - Phân tích & thiết kế: `docs/requirements.md`, `docs/architecture.md`, `docs/baseline_result.md`, `docs/nab_result.md`
 - Triển khai & vận hành: `docs/vm-environment.md`, `docs/runbook.md`, `docs/telegram-notification.md`
 - Kiểm thử & demo: `docs/integration_check.md`, `docs/demo-script.md`
