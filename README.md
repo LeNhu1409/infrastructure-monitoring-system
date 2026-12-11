@@ -153,10 +153,9 @@ docker compose ps  # kiểm tra đủ 7 container ở trạng thái Up
 - [ ] Sơ đồ kiến trúc giám sát (`docs/architecture.md` + `.drawio`/PNG)
 - [ ] Dashboard và cấu hình cảnh báo có version control
 - [ ] Bộ kịch bản lỗi và kết quả thử nghiệm (`scenarios/`)
-- [ ] Runbook xử lý cảnh báo và hướng dẫn dựng lại lab (`docs/runbook.md`, README)
+- [ ] Runbook xử lý cảnh báo và hướng dẫn dựng lại lab (`docs/runbook.md`, `README.md`)
 
 ## Lưu ý
 
-Nếu chạy bằng Docker Desktop (Windows/macOS), Node Exporter đo máy ảo Linux bên trong Docker chứ không phải máy thật, và cAdvisor có thể không hiện tên container ở một số panel. Dùng để học và demo thì vẫn được; muốn số liệu đúng của một máy Linux thì chạy lab trên máy hoặc VM Linux.
-
-Các luật cảnh báo theo ngưỡng (CPU, RAM, disk) trong `config/alert.rules.yml` đang để dạng chú thích, chưa có số. Sau khi đo baseline và thống nhất với UTH, mentor VNPT thì điền ngưỡng và bật lên. Hiện chỉ có 2 luật không cần ngưỡng đang chạy: `NodeExporterDown`, `ServiceDown`.
+- Nếu chạy bằng Docker Desktop (Windows/macOS), Node Exporter (lab-host-1) đo máy ảo Linux bên trong Docker chứ không phải máy thật, và cAdvisor dùng nhãn id thay vì name ở các panel container. Các target này chỉ đóng vai trò phụ trợ; đối tượng giám sát chính là 3 VM Linux (vm-web, vm-db, vm-app).
+- Toàn bộ 9 luật cảnh báo trong config/alert.rules.yml (gồm 2 luật sẵn sàng NodeExporterDown, ServiceDown và 7 luật ngưỡng tài nguyên CPU 70%/90%, RAM 80%/90%, Disk root / 80%/90%, Disk giả lập >80%) đã được bật dựa trên kết quả đo baseline 18 giờ (docs/baseline_result.md) để phục vụ kiểm thử prototype. Đây là ngưỡng đề xuất trong phạm vi lab, chưa phải tiêu chuẩn production và đang chờ thống nhất chính thức với UTH cùng mentor VNPT. Luật ServiceDown hiện áp dụng cho HTTP probe (blackbox-http); chi tiết danh mục luật và quy trình xử lý xem tại docs/runbook.md.
