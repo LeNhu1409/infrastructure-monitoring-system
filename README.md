@@ -14,7 +14,7 @@ Prototype quan sát (observability) trong môi trường lab kiểm soát: thu t
 Hệ thống gồm 2 vùng triển khai
 1. **Đối tượng giám sát chính (VirtualBox + Vagrant):** 3 VM Ubuntu 22.04 trên mạng host-only `192.168.56.0/24`:
    - `vm-web` (`192.168.56.11`): Nginx (`:80`), Node Exporter (`:9100`).
-   - `vm-db` (`192.168.56.12`): Redis (`:6379`), MariaDB (`:3306`), Node Exporter (`:9100`), Redis Exporter (`:9121`).
+   - `vm-db` (`192.168.56.12`): Redis (`:6379`), MariaDB (`:3306`), Node Exporter (`:9100`), Redis Exporter (`:9121`), điểm mount thử nghiệm `/mnt/hkdn-small-disk`.
    - `vm-app` (`192.168.56.13`): Python API (`:8000/health`, service `hkdn-api`), Node Exporter (`:9100`).
 2. **Monitoring stack (Docker Compose):** Chạy Prometheus, Grafana, Alertmanager, Blackbox Exporter cùng các target phụ trợ (`node-exporter` `lab-host-1`, `cAdvisor`, `demo-web`).
 
@@ -37,10 +37,10 @@ Hệ thống gồm 2 vùng triển khai
 
 ### Thứ tự phụ thuộc khi triển khai
 
-1. **Tầng hạ tầng VM chạy trước:** 3 VM Ubuntu (`vm-web`, `vm-db`, `vm-app`) cần được khởi chạy qua Vagrant trước để mở mạng host-only `192.168.56.0/24` và phơi bày các cổng exporter/dịch vụ.
+1. **Tầng hạ tầng VM chạy trước:** 3 VM Ubuntu (`vm-web`, `vm-db`, `vm-app`) cần được khởi chạy qua Vagrant trước để mở mạng host-only `192.168.56.0/24` và đưa ra các cổng exporter/dịch vụ.
 2. **Tầng Monitoring Stack (Docker Compose) chạy sau:**
-   - Yêu cầu file `.env` (tạo từ `.env.example`) chứa biến `GRAFANA_ADMIN_PASSWORD`.
-   - Phụ thuộc giữa các container: `prometheus` phụ thuộc `alertmanager`; `grafana` phụ thuộc `prometheus` (tự động nạp datasource và dashboard từ `grafana/provisioning/` và `dashboards/`).
+   - Yêu cầu file `.env` (tạo từ `.env.example`) khai báo `GRAFANA_ADMIN_USER` và `GRAFANA_ADMIN_PASSWORD`.
+   - Phụ thuộc giữa các container: `prometheus` phụ thuộc `alertmanager`; `grafana` phụ thuộc `prometheus` (tự động nạp datasource và dashboard từ `grafana/provisioning/datasources/datasource.yml` và `dashboards/`).
  
 
 
@@ -51,7 +51,7 @@ Hệ thống gồm 2 vùng triển khai
 - Đã cài đặt **Docker** và **Docker Compose**.
 - Đã cài đặt **VirtualBox** và **Vagrant** (để dựng cụm 3 VM Linux; xem chi tiết tại `docs/vm-environment.md`).
 - Đã cài đặt `git` và `curl` (cần thêm `python3` nếu chạy các công cụ trong `tools/`).
-- **Lưu ý cho Windows:** Bật WSL2 backend trong Docker Desktop và dùng WSL (Ubuntu) hoặc Git Bash để chạy các script `.sh` trong thư mục `scenarios/`.
+- **Lưu ý cho Windows:** Bật WSL2 backend trong Docker Desktop và dùng WSL (Ubuntu) hoặc Git Bash để chạy các script `.sh` trong thư mục `scenarios/`. VirtualBox trên Windows có thể xung đột với WSL2/Hyper-V; nếu vagrant up báo lỗi ảo hóa, cần kiểm tra cấu hình hypervisor trên máy host.
 
 ### 2. Các bước khởi chạy từ đầu
 **Bước 1 – Clone repo và tạo file biến môi trường**
@@ -59,9 +59,10 @@ Hệ thống gồm 2 vùng triển khai
 git clone <link-repo>
 cd infrastructure-monitoring-system
 cp .env.example .env     # đổi mật khẩu Grafana trong .env tại GRAFANA_ADMIN_PASSWORD
-docker compose up -d
-docker compose ps
 ```
+
+*(Trên Linux/WSL, chạy thêm mkdir -p scenarios/textfile nếu thư mục chưa tồn tại để tránh Docker tự tạo thư mục dưới quyền root.)*
+
 
 **Bước 2 – Dựng cụm 3 VM Linux**
 ```bash 
@@ -73,20 +74,19 @@ cd ..
 
 **Bước 3 - Khởi chạy Monitoring stack bằng Docker Compose**
 ```bash
-docker-compose up -d
-docker-compose ps
+docker compose up -d
+docker compose ps  # kiểm tra đủ 7 container ở trạng thái Up
 ```
+
 ### 3. Kiểm tra trạng thái khi dựng lab
 | Dịch vụ | Địa chỉ | Cách kiểm tra hoạt động |
 |---|---|---|
-| Prometheus | http://localhost:9090 | Vào mục `Status` -> `Targets`, kiểm tra đủ 6 job (`prometheus`, `node` gồm `lab-host-1` và  `3 VM`, `redis`, `cadvisor`, `blackbox-http`, `blackbox-tcp`) đều hiện **UP** |
-| Grafana | http://localhost:3000 (tài khoản trong `.env`) | Đăng nhập bằng tài khoản trong `.env`, vào `Dashboards` -> thư mục `HKDN N4.7` -> mở **HKDN N4.7 - Host & Service Overview**, thử lọc theo biến Máy chủ, Dịch vụ, Mountpoint.  |
-| Alertmanager | http://localhost:9093 | Mở giao diện kiểm tra kết nối và danh sách cảnh báo đang kích hoạt |
-| cAdvisor | http://localhost:8080 | Xem chỉ số CPU, RAM của từng container đang chạy |
-| Demo web (đối tượng bị giám sát) | http://localhost:8081 | Hiển thị trang mặc định của Nginx (đối tượng mẫu bị giám sát HTTP) |
+| Prometheus | http://localhost:9090 | Vào mục `Status` -> `Targets`, kiểm tra đủ 6 job (`prometheus`, `node` gồm `lab-host-1` và  `3 VM`, `redis`, `cadvisor`, `blackbox-http`, `blackbox-tcp`) đều hiện **UP**. Vào /rules kiểm tra 9 luật cảnh báo nạp không lỗi. |
+| Grafana | http://localhost:3000 (tài khoản trong `.env`) | Đăng nhập bằng tài khoản trong `.env`, vào `Dashboards` -> thư mục `HKDN N4.7` -> mở **HKDN N4.7 - Host & Service Overview**, kiểm tra 4 bộ lọc (Máy chủ, Dịch vụ, Container (id), Mountpoint).  |
+| Alertmanager | http://localhost:9093 | Mở giao diện kiểm tra kết nối với Prometheus và danh sách cảnh báo/Silences. |
+| cAdvisor | http://localhost:8080 | Xem chỉ số CPU, RAM của các container đang chạy (target phụ trợ). |
+| Demo web (đối tượng bị giám sát) | http://localhost:8081 | Hiển thị trang mặc định của Nginx (đối tượng mẫu bị giám sát HTTP trong Docker) |
 
-
-Dừng lab: `docker compose down` (thêm `-v` để xóa dữ liệu metric đã lưu).
 
 
 ### 4. Thao tác vận hành nhanh
