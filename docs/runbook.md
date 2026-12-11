@@ -182,14 +182,13 @@ vagrant ssh vm-app -c "journalctl -u hkdn-api -n 50 --no-pager"
   ```
 - **Thao tác xử lý khôi phục:**
   - **Với `DiskSpaceLow` (ổ thật):** Xác định thư mục/log phình to và nguyên nhân tăng dung lượng rồi mới dọn dẹp (ví dụ dọn log systemd an toàn); không xóa dữ liệu tùy tiện.
-  - **Với `DiskSpaceLowSimulated` (ổ giả lập):** Kiểm tra và dọn filesystem loop cùng metric mô phỏng theo hướng dẫn trong `scenarios/vm/02_disk_full_vm.sh`.
+  - **Với `DiskSpaceLowSimulated` (ổ giả lập):** Chạy/kiểm tra bước dọn dẹp của kịch bản `scenarios/vm/02_disk_full_vm.sh` để xóa tệp `/var/lib/prometheus/node-exporter/hkdn_disk.prom`, unmount `/mnt/hkdn-small-disk` và xóa tệp image 200 MB..
 - **Tiêu chí đóng sự cố:** Tỷ lệ dùng `/` hoặc giá trị `hkdn_sim_disk_used_percent` giảm dưới 80%; cảnh báo chuyển `resolved`.
-- **Khả năng cảnh báo giả:** Metric giả lập `hkdn_sim_*` còn sót lại sau khi chạy kịch bản test, hoặc filesystem ảo (`squashfs`, `tmpfs`, `loop`) bị tính nhầm.
+- **Khả năng cảnh báo giả:** Metric giả lập `hkdn_disk.prom` còn sót lại sau khi kịch bản test bị ngắt giữa chừng, hoặc các filesystem ảo (`squashfs`, `tmpfs`, `loop`) bị đọc nhầm trên biểu đồ.
 
 
 ---
 ## 5. Hướng dẫn nhận diện và xử lý Cảnh báo giả (False Positive)
-*(Phối hợp nội dung cùng phần Cảnh báo và Kịch bản cảnh báo giả)*
 
 ### 5.1. Bảng nhận diện nhanh
 
@@ -220,6 +219,13 @@ Ghi nhận đầy đủ cho các lần diễn tập kịch bản lỗi, kiểm t
 | :---: | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | 0 *(Mẫu)* | `2026-11-28 09:15:30` | `ServiceDown` | `vm-web` / `nginx` | Chạy kịch bản test | Dừng Nginx chủ động khi chạy `03_service_down_vm.sh` | `vagrant ssh vm-web -c "sudo systemctl restart nginx"` | `2026-11-20 09:16:05` | Thành viên A |
 | 1 | | | | | | | | |
+
+STT | Mốc phát hiện (`DETECTED`) | Tên cảnh báo (`alertname`) | Đối tượng (`host` / `service`) | Phân loại | Nguyên nhân gốc | Thao tác / Câu lệnh đã xử lý | Mốc kết thúc (`RESOLVED`) | Người thực hiện |
+| :---: | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1 | `2026-11-19 15:49:42 UTC` | `ServiceDown` | `vm-web` / `nginx` | Diễn tập kịch bản | Dừng Nginx chủ động theo `03_service_down_vm.sh` (`detection_time=63s`) | Script tự khôi phục (`sudo systemctl start nginx`, `resolve_time=30s`) | `2026-11-19 15:51:13 UTC` | Nhóm 11 |
+| 2 | `2026-11-19 19:10:29 UTC` | `DiskSpaceLowSimulated` | `vm-db` / `/mnt/hkdn-small-disk` | Diễn tập kịch bản | Ghi đầy ~92% ổ loop 200 MB theo `02_disk_full_vm.sh` (`detection_time=87s`) | Script tự xóa `hkdn_disk.prom`, unmount và xóa tệp image (`resolve_time=38s`) | `2026-11-19 19:16:44 UTC` | Nhóm 11 |
+| 3 | `2026-11-21 20:40:15 UTC` | `HighCpuUsage` | `vm-web` / `192.168.56.11:9100` | Diễn tập kịch bản | Tạo tải CPU bằng `stress-ng` theo `01_cpu_high_vm.sh` (`detection_time=171s`) | Script dừng `stress-ng` sau 300s (`resolve_time=31s`) | `2026-11-21 20:42:59 UTC` | Nhóm 11 |
+| 4 | | | | | | | | 
 
 ## Lưu ý an toàn
 
