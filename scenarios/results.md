@@ -15,7 +15,7 @@
 - Chu kỳ scrape Prometheus: 15 giây.
 - Baseline gần nhất: 18 giờ, bước lấy mẫu 60 giây.
 - Thời gian kiểm thử: 06/11/2026 – 21/11/2026.
-
+- Kiểm thử bổ sung HTTP , thời gian kiểm thử 4/12/2026
 ### Phương pháp ghi nhận
 
 - **Detection time:** thời gian từ lúc script bắt đầu chờ cảnh báo sau khi tạo lỗi thành công đến khi phát hiện cảnh báo ở trạng thái `firing`.
@@ -48,7 +48,7 @@
 | vm-app - API Down | Thành công | 51 giây | 33 giây | ServiceDown |
 
 ### 3.2. Các đợt kiểm thử lặp lại gần nhất
-Service Down và Disk Full giả lập được kiểm thử lặp lại ngày 19/11/2026; CPU High được kiểm thử bổ sung ngày 21/11/2026.
+Service Down và Disk Full giả lập được kiểm thử lặp lại ngày 19/11/2026; CPU High được kiểm thử bổ sung ngày 21/11/2026. Kiểm thử bổ sung HTTP vào ngày 4/12/2026
 #### Service Down - vm-web (Nginx)
 
 | Lần thử | Detection time | Resolve time | Kết quả |
@@ -87,6 +87,25 @@ Phương pháp kiểm thử Disk Full giả lập:
 
 Đây là phép thử mô phỏng độc lập, không ghi đầy filesystem root của VM.
 
+#### HTTP - vm-db
+
+| Lần thử | T_inject| T_detect | Resolve time | Kết quả |
+|---|---:|---:|---|
+| 1 | 13:55:40 | 13:56:35 | |55s| | Thành công |
+| 2 | 14:03:59 | 14:04:33 | |34s| Thành công |
+| 3 |  |  | không phát hiện |
+- Kiểm thử lần 3 không phát hiện
+  -Trang Alerts không chuyển HttpEndpointDown sang FIRING dù cổng 8000 đã tắt và đã chờ đủ thời gian đo, do đó kiểm thử lần 3 không phát hiện  
+| **Trung bình** | **44,5 giây** | **34 giây** | **2/3** |
+
+- Mục tiêu và cấu hình kiểm thử
+  - **Dịch vụ kiểm thử:** HTTP server chạy tại `http://localhost:8000` (`python3 -m http.server 8000` trong thư mục `~/http-test`).
+  - **Giám sát & cảnh báo:** Prometheus (`:9090`) thu thập qua Blackbox Exporter (`:9115`, module `http_2xx`) với alert rule `HttpEndpointDown` (`probe_success{job="blackbox-http"} == 0`, `for: 15s`).
+
+Phương pháp đo và kiểm chứng HTTP Service Down
+|**Cách tính thời gian:** 'Dectection time = T_detect - T_inject'  ( từ lúc tắt HTTP server cổng '8000' đến khi 'HttpEndpointDown' chuyển sang 'firing'); 'Resolve time = T_resolved - T_recover_start' (từ lúc bật lại HTTP server đến khi 'probe_success' về '1' và 'HttpEndpointDown' rời trạng thái 'firing').
+Trên trang `Targets`, job `blackbox-http` kiểm tra endpoint `/probe` (`http://localhost:9115/probe`) của Blackbox Exporter nên vẫn hiển thị `UP` khi exporter đang chạy.
+
 ## 4. Nhận xét và đánh giá
 
 ### 4.1. Khả năng phát hiện Service Down
@@ -118,7 +137,14 @@ Kết quả đợt kiểm thử lặp lại gần nhất đạt 3/3 lần. Tuy n
 
 Kết quả mới chứng minh được luồng phát hiện và khôi phục đối với metric dung lượng giả lập. Tuy nhiên, không nên xem đây là bằng chứng rằng cảnh báo `DiskSpaceLow` trên filesystem thật đã được xác minh hoàn toàn.
 
-### 4.4. Đối chiếu với Baseline
+### 4.4. Khả năng phát hiện HTTP Service Down
+
+- Cảnh báo `HttpEndpointDown` phát hiện thành công sự cố ngừng dịch vụ tại `http://localhost:8000` trong **2/3 lần** kiểm thử lặp lại.
+- Với 2 lần phát hiện thành công, Detection time lần lượt là 55 giây và 34 giây, trung bình đạt **44,5 giây**; Resolve time trung bình đạt **[34s]** giây.
+- Lần thử 3 không ghi nhận cảnh báo chuyển sang trạng thái `FIRING` trong thời gian theo dõi nên không tính vào thời gian trung bình.
+- Trên trang `Targets`, job `blackbox-http` vẫn giữ trạng thái `UP` do trỏ tới endpoint `/probe` của Blackbox Exporter, nên việc xác nhận lỗi được đối chiếu qua `probe_success 0` và trang `Alerts`.
+
+### 4.5. Đối chiếu với Baseline
 
 Baseline 18 giờ cho thấy tài nguyên trong điều kiện đo tương đối ổn định:
 
@@ -129,7 +155,7 @@ Baseline 18 giờ cho thấy tài nguyên trong điều kiện đo tương đố
 
 Các ngưỡng CPU 70/90%, RAM 80/90% và Disk 80/90% hiện là ngưỡng đề xuất để thử nghiệm. Chúng chưa phải ngưỡng tối ưu được tính toán trực tiếp từ baseline và cần được mentor xác nhận.
 
-### 4.5. Hạn chế
+### 4.6. Hạn chế
 
 - Baseline mới được thu thập trong 18 giờ, chưa đại diện đầy đủ cho chu kỳ hoạt động 24 giờ hoặc tải dài hạn.
 - Chu kỳ lấy mẫu baseline là 60 giây nên có thể bỏ qua một số biến động ngắn.
@@ -149,6 +175,7 @@ Các lần kiểm thử lặp lại gần nhất ghi nhận:
 | Service Down - vm-web | 3/3 | 64,67 giây | 31 giây |
 | CPU High - vm-web | 3/3 | 171 giây | 32 giây |
 | Disk Full giả lập - vm-db | 3/3 | 88,33 giây | 34 giây |
+| HTTP Service - vm-web | 2/3 | 44,5 giây | 34 giây |
 
 Kết quả chứng minh được luồng giám sát, phát hiện cảnh báo và khôi phục đối với ba kịch bản thử nghiệm. Trong đó, Disk Full giả lập đã được kiểm thử thành công sau khi điều chỉnh cơ chế tạo metric.
 
