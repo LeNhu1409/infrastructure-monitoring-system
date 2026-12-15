@@ -78,7 +78,7 @@ HTTP probe của API và Nginx thành công 100% trong khoảng đo, thời gian
 | 4 | Kiểm tra | Chạy kịch bản trên VM (bảng 2.3). Kịch bản CPU 30 giây không kích hoạt cảnh báo, phù hợp với `for: 2m` |
 | 5 | Chốt số | Gửi bảng ngưỡng cho PM. Sau khi thống nhất, điền giá trị vào `alert.rules.yml`, chạy `docker compose restart prometheus` |
 
-Các ngưỡng hiện là ngưỡng đề xuất để thử nghiệm, chưa được tính trực tiếp từ baseline 
+Các ngưỡng hiện là ngưỡng đề xuất để thử nghiệm: nhóm chọn mức cao hơn rõ rệt so với max baseline và theo mức nguy hiểm thực tế, không suy ra bằng công thức thống kê từ baseline. Cần đối chiếu thêm bằng kịch bản và dữ liệu dài hơn trước khi chốt.
 
 ### 2.3. Kết quả kiểm thử trên VM
 
