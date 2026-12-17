@@ -6,7 +6,7 @@ Nhóm 11 – Học kỳ doanh nghiệp UTH – VNPT NET (01/11/2026 – 06/03/20
 
 Prototype quan sát (observability) trong môi trường lab kiểm soát: thu thập metric, dashboard, cảnh báo ngưỡng và mô phỏng lỗi. Đây là mô hình nhiều máy chủ phục vụ thử nghiệm giám sát, không phải mô phỏng đầy đủ nền tảng Cloud hay thay thế NOC/DCIM trung tâm dữ liệu thực tế.
 
-## Công nghệ
+## 1. Kiến trúc triển khai hiện tại
 
 `Prometheus`, `Grafana`, `Alertmanager`, `Node Exporter`, `Redis Exporter`, `cAdvisor`, `Blackbox Exporter`, `Docker Compose`, `VirtualBox`, `Vagrant`.
 
@@ -112,7 +112,9 @@ docker compose ps  # kiểm tra đủ 7 container ở trạng thái Up
 - Cảnh báo `HighCpuUsage` tự bật khi chưa chạy tải: Có thể do tiến trình cập nhật ngầm của Ubuntu (unattended-upgrades, dpkg) chạy trên VM 1 vCPU; xem hướng dẫn xử lý tại *Mục 5* của `docs/runbook.md`.
 
 
-## Cấu trúc thư mục
+Dừng monitoring stack: `docker compose down`.  
+Dừng các VM: vào thư mục `vagrant` và chạy `vagrant halt`.  
+Chỉ dùng `docker compose down -v` khi chủ động muốn xóa volume dữ liệu của Docker.
 
 ```
 ├── docker-compose.yml       # triển khai Monitoring Stack (7 container)
@@ -135,27 +137,29 @@ docker compose ps  # kiểm tra đủ 7 container ở trạng thái Up
 
 ## Quy tắc làm việc
 
-1. Không commit thẳng vào `main`; làm trên nhánh `feature/<ten-viec>`.
-2. Mỗi task là một issue; nhánh và commit nhắc số issue (ví dụ `#12`).
-3. Xong thì mở Pull Request, cần ít nhất 1 người review (Leader review chính) rồi mới merge.
-4. Commit nhỏ, thông điệp rõ (ví dụ `Thêm luật cảnh báo service down`), không dùng `fix`, `update` chung chung.
-5. Dùng đúng tài khoản GitHub của mình để lịch sử phản ánh đúng đóng góp.
-6. **Không commit** mật khẩu, token, webhook, IP/tên hệ thống/log thật của VNPT. Dùng `.env` (đã ignore).
+1. Không commit trực tiếp vào `main`; làm việc trên nhánh `feature/<ten-viec>`.
+2. Mỗi task nên gắn với issue; nhánh và commit ghi rõ nội dung công việc.
+3. Hoàn thành task thì mở Pull Request, có ít nhất một người review trước khi merge.
+4. Commit nhỏ, thông điệp rõ ràng; tránh các thông điệp chung chung như `update` hoặc `fix`.
+5. Không commit mật khẩu, token, webhook, credential hoặc dữ liệu nội bộ. Dùng `.env` cục bộ và giữ file này ngoài Git.
 
-## Tiêu chí nghiệm thu
+## 9. Tiêu chí nghiệm thu
 
-- [ ] Metric được thu thập và hiển thị theo thời gian.
-- [ ] Ít nhất 3 kịch bản cảnh báo được chứng minh bằng demo (CPU cao, disk đầy giả lập, service down).
-- [ ] Có hướng dẫn xử lý và cách phân biệt cảnh báo giả; không dùng credential sản xuất.
+- [ ] Thu thập và hiển thị metric từ các máy chủ/dịch vụ trong lab.
+- [ ] Dashboard thể hiện được trạng thái và tài nguyên của ba Linux VM.
+- [ ] Có minh chứng cho ít nhất ba kịch bản: CPU cao, Disk Full giả lập, Service Down.
+- [ ] Có kết quả baseline, luật cảnh báo và thời gian phát hiện/khôi phục.
+- [ ] Có hướng dẫn dựng lab và runbook xử lý cảnh báo.
+- [ ] Không sử dụng credential hoặc dữ liệu của hệ thống sản xuất.
 
-## Sản phẩm bàn giao
+## 10. Sản phẩm bàn giao
 
 - [ ] Sơ đồ kiến trúc giám sát (`docs/architecture.md` + `.drawio`/PNG)
 - [ ] Dashboard và cấu hình cảnh báo có version control
 - [ ] Bộ kịch bản lỗi và kết quả thử nghiệm (`scenarios/`)
 - [ ] Runbook xử lý cảnh báo và hướng dẫn dựng lại lab (`docs/runbook.md`, `README.md`)
 
-## Lưu ý
+## 11. Giới hạn cần lưu ý
 
 - Nếu chạy bằng Docker Desktop (Windows/macOS), Node Exporter (lab-host-1) đo máy ảo Linux bên trong Docker chứ không phải máy thật, và cAdvisor dùng nhãn id thay vì name ở các panel container. Các target này chỉ đóng vai trò phụ trợ; đối tượng giám sát chính là 3 VM Linux (vm-web, vm-db, vm-app).
 - Toàn bộ 9 luật cảnh báo trong config/alert.rules.yml (gồm 2 luật sẵn sàng NodeExporterDown, ServiceDown và 7 luật ngưỡng tài nguyên CPU 70%/90%, RAM 80%/90%, Disk root / 80%/90%, Disk giả lập >80%) đã được bật dựa trên kết quả đo baseline 18 giờ (docs/baseline_result.md) để phục vụ kiểm thử prototype. Đây là ngưỡng đề xuất trong phạm vi lab, chưa phải tiêu chuẩn production và đang chờ thống nhất chính thức với UTH cùng mentor VNPT. Luật ServiceDown hiện áp dụng cho HTTP probe (blackbox-http); chi tiết danh mục luật và quy trình xử lý xem tại docs/runbook.md.
