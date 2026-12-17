@@ -64,7 +64,7 @@ vagrant status
 # Kiểm tra trạng thái dịch vụ
 vagrant ssh vm-web -c "systemctl status nginx --no-paper"
 vagrant ssh vm-db -c "systemctl status mariadb redis-server --no-paper"
-vagrant ssh vm-app -c "systemctl status hkdn-api --no paper"
+vagrant ssh vm-app -c "systemctl status hkdn-api --no-paper"
 
 # Xem log dịch vụ gần nhất
 vagrant ssh vm-web -c "journalctl -u nginx -n 50 --no-pager"
