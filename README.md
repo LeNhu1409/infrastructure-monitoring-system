@@ -1,133 +1,141 @@
 # HKDN UTH – VNPT NET | Đề tài N4.7
 
-**Xây dựng hệ thống giám sát máy chủ, Cloud và trung tâm dữ liệu**  
+**Xây dựng hệ thống giám sát máy chủ, Cloud và trung tâm dữ liệu**
+
 Nhóm 11 – Học kỳ doanh nghiệp UTH – VNPT NET (01/11/2026 – 06/03/2027)
 
-Prototype observability trong môi trường lab kiểm soát: thu thập metric từ máy chủ và dịch vụ, trực quan hóa dashboard, đánh giá ngưỡng cảnh báo và mô phỏng sự cố. Đây là mô hình thử nghiệm phục vụ học tập, không thay thế hệ thống NOC/DCIM chính thức.
+Prototype quan sát (observability) trong môi trường lab kiểm soát: thu thập metric, dashboard, cảnh báo ngưỡng và mô phỏng lỗi. Đây là mô hình nhiều máy chủ phục vụ thử nghiệm giám sát, không phải mô phỏng đầy đủ nền tảng Cloud hay thay thế NOC/DCIM trung tâm dữ liệu thực tế.
 
 ## 1. Kiến trúc triển khai hiện tại
 
-Hệ thống gồm hai phần:
+`Prometheus`, `Grafana`, `Alertmanager`, `Node Exporter`, `Redis Exporter`, `cAdvisor`, `Blackbox Exporter`, `Docker Compose`, `VirtualBox`, `Vagrant`.
 
-- **Monitoring stack trên máy host:** Docker Compose chạy Prometheus, Grafana, Alertmanager, Blackbox Exporter và các thành phần exporter của lab.
-- **Đối tượng được giám sát:** ba máy ảo Ubuntu 22.04 chạy bằng VirtualBox + Vagrant:
-  - `vm-web` – Nginx.
-  - `vm-db` – Redis và MariaDB.
-  - `vm-app` – Python API.
+## Môi trường lab
+Hệ thống gồm 2 vùng triển khai
+1. **Đối tượng giám sát chính (VirtualBox + Vagrant):** 3 VM Ubuntu 22.04 trên mạng host-only `192.168.56.0/24`:
+   - `vm-web` (`192.168.56.11`): Nginx (`:80`), Node Exporter (`:9100`).
+   - `vm-db` (`192.168.56.12`): Redis (`:6379`), MariaDB (`:3306`), Node Exporter (`:9100`), Redis Exporter (`:9121`), điểm mount thử nghiệm `/mnt/hkdn-small-disk`.
+   - `vm-app` (`192.168.56.13`): Python API (`:8000/health`, service `hkdn-api`), Node Exporter (`:9100`).
+2. **Monitoring stack (Docker Compose):** Chạy Prometheus, Grafana, Alertmanager, Blackbox Exporter cùng các target phụ trợ (`node-exporter` `lab-host-1`, `cAdvisor`, `demo-web`).
 
-Prometheus thu thập metric từ Node Exporter trên cả ba VM qua mạng host-only `192.168.56.0/24`; Blackbox Exporter kiểm tra endpoint HTTP và TCP. Node Exporter `lab-host-1` và cAdvisor là các target phụ trợ cho môi trường Docker Desktop/container, không thay thế ba VM Linux là nhóm máy chủ chính của prototype. Chi tiết nằm trong `docs/architecture.md` và `docs/vm-environment.md`.
+## Cổng dịch vụ và Phụ thuộc khởi chạy
 
-## 2. Công nghệ
+### Danh sách cổng sử dụng
 
-Prometheus, Grafana, Alertmanager, Node Exporter, Redis Exporter, Blackbox Exporter, cAdvisor, Docker Compose, VirtualBox, Vagrant, Ubuntu 22.04, Python.
+| Vùng triển khai | Thành phần / Host | Cổng | Phạm vi truy cập | Vai trò |
+| :--- | :--- | :---: | :--- | :--- |
+| Docker Compose | `hkdn-grafana` | `3000` | Host (`localhost:3000`) | Giao diện Dashboard & lịch sử cảnh báo |
+| Docker Compose | `hkdn-cadvisor` | `8080` | Host (`localhost:8080`) | Metric tài nguyên container (phụ trợ) |
+| Docker Compose | `hkdn-demo-web` | `8081` → `80` | Host (`localhost:8081`) | Dịch vụ Nginx mẫu trong Docker (phụ trợ) |
+| Docker Compose | `hkdn-prometheus` | `9090` | Host (`localhost:9090`) | Thu thập metric, truy vấn PromQL, đánh giá luật |
+| Docker Compose | `hkdn-alertmanager` | `9093` | Host (`localhost:9093`) | Gom nhóm, ức chế (`inhibit`), tạm ẩn cảnh báo |
+| Docker Compose | `hkdn-node-exporter` | `9100` | Nội bộ Docker | Metric Docker Desktop (`lab-host-1`, phụ trợ) |
+| Docker Compose | `hkdn-blackbox` | `9115` | Nội bộ Docker | Probe HTTP (`http_2xx`) và TCP (`tcp_connect`) |
+| 3 VM Vagrant | `vm-web` (`192.168.56.11`) | `80`, `9100` | Mạng `192.168.56.0/24` | Nginx & Node Exporter |
+| 3 VM Vagrant | `vm-db` (`192.168.56.12`) | `6379`, `3306`, `9100`, `9121` | Mạng `192.168.56.0/24` | Redis, MariaDB, Node Exporter & Redis Exporter |
+| 3 VM Vagrant | `vm-app` (`192.168.56.13`) | `8000`, `9100` | Mạng `192.168.56.0/24` | Python API (`hkdn-api`) & Node Exporter |
 
-## 3. Yêu cầu môi trường
+### Thứ tự phụ thuộc khi triển khai
 
-- Windows 11 hoặc Linux.
-- Docker Desktop/Docker Engine và Docker Compose.
-- VirtualBox và Vagrant để chạy ba Linux VM.
-- Khuyến nghị RAM host từ 8 GB; cần đủ tài nguyên để chạy monitoring stack và ba VM đồng thời.
-- Trên Windows, cấu hình ảo hóa của VirtualBox có thể xung đột với Hyper-V/WSL2. Nếu Vagrant không khởi động được VM, kiểm tra cấu hình hypervisor trước khi tiếp tục.
+1. **Tầng hạ tầng VM chạy trước:** 3 VM Ubuntu (`vm-web`, `vm-db`, `vm-app`) cần được khởi chạy qua Vagrant trước để mở mạng host-only `192.168.56.0/24` và đưa ra các cổng exporter/dịch vụ.
+2. **Tầng Monitoring Stack (Docker Compose) chạy sau:**
+   - Yêu cầu file `.env` (tạo từ `.env.example`) khai báo `GRAFANA_ADMIN_USER` và `GRAFANA_ADMIN_PASSWORD`.
+   - Phụ thuộc giữa các container: `prometheus` phụ thuộc `alertmanager`; `grafana` phụ thuộc `prometheus` (tự động nạp datasource và dashboard từ `grafana/provisioning/datasources/datasource.yml` và `dashboards/`).
+ 
 
-## 4. Dựng lab
 
-### Bước 1 – Khởi động ba Linux VM
+## Dựng lab trên máy sạch
 
-Chạy từ thư mục gốc repository:
+### 1. Yêu cầu môi trường
+- Máy tính cá nhân có RAM từ **8–16 GB** (khuyến nghị 16 GB khi chạy đồng thời 3 VM và Docker Desktop).
+- Đã cài đặt **Docker** và **Docker Compose**.
+- Đã cài đặt **VirtualBox** và **Vagrant** (để dựng cụm 3 VM Linux; xem chi tiết tại `docs/vm-environment.md`).
+- Đã cài đặt `git` và `curl` (cần thêm `python3` nếu chạy các công cụ trong `tools/`).
+- **Lưu ý cho Windows:** Bật WSL2 backend trong Docker Desktop và dùng WSL (Ubuntu) hoặc Git Bash để chạy các script `.sh` trong thư mục `scenarios/`. VirtualBox trên Windows có thể xung đột với WSL2/Hyper-V; nếu vagrant up báo lỗi ảo hóa, cần kiểm tra cấu hình hypervisor trên máy host.
 
+### 2. Các bước khởi chạy từ đầu
+**Bước 1 – Clone repo và tạo file biến môi trường**
 ```bash
+git clone <link-repo>
+cd infrastructure-monitoring-system
+cp .env.example .env     # đổi mật khẩu Grafana trong .env tại GRAFANA_ADMIN_PASSWORD
+```
+
+*(Trên Linux/WSL, chạy thêm mkdir -p scenarios/textfile nếu thư mục chưa tồn tại để tránh Docker tự tạo thư mục dưới quyền root.)*
+
+
+**Bước 2 – Dựng cụm 3 VM Linux**
+```bash 
 cd vagrant
 vagrant up
-vagrant status
+vagrant status  # kiểm tra cả 3 VM (vm-web, vm-db, vm-app) đều ở trạng thái running
 cd ..
 ```
 
-Danh sách VM mong đợi:
-
-| VM | IP host-only | Dịch vụ |
-|---|---|---|
-| vm-web | 192.168.56.11 | Nginx |
-| vm-db | 192.168.56.12 | Redis, MariaDB |
-| vm-app | 192.168.56.13 | Python API |
-
-### Bước 2 – Khởi động monitoring stack
-
-Tại thư mục gốc repository:
-
+**Bước 3 - Khởi chạy Monitoring stack bằng Docker Compose**
 ```bash
-cp .env.example .env
-# Mở .env và thay mật khẩu Grafana mặc định trước khi sử dụng.
 docker compose up -d
-docker compose ps
+docker compose ps  # kiểm tra đủ 7 container ở trạng thái Up
 ```
 
-Trên Windows PowerShell, dùng `Copy-Item .env.example .env` thay cho lệnh `cp`.
+### 3. Kiểm tra trạng thái khi dựng lab
+| Dịch vụ | Địa chỉ | Cách kiểm tra hoạt động |
+|---|---|---|
+| Prometheus | http://localhost:9090 | Vào mục `Status` -> `Targets`, kiểm tra đủ 6 job (`prometheus`, `node` gồm `lab-host-1` và  `3 VM`, `redis`, `cadvisor`, `blackbox-http`, `blackbox-tcp`) đều hiện **UP**. Vào /rules kiểm tra 9 luật cảnh báo nạp không lỗi. |
+| Grafana | http://localhost:3000 (tài khoản trong `.env`) | Đăng nhập bằng tài khoản trong `.env`, vào `Dashboards` -> thư mục `HKDN N4.7` -> mở **HKDN N4.7 - Host & Service Overview**, kiểm tra 4 bộ lọc (Máy chủ, Dịch vụ, Container (id), Mountpoint).  |
+| Alertmanager | http://localhost:9093 | Mở giao diện kiểm tra kết nối với Prometheus và danh sách cảnh báo/Silences. |
+| cAdvisor | http://localhost:8080 | Xem chỉ số CPU, RAM của các container đang chạy (target phụ trợ). |
+| Demo web (đối tượng bị giám sát) | http://localhost:8081 | Hiển thị trang mặc định của Nginx (đối tượng mẫu bị giám sát HTTP trong Docker) |
 
-### Bước 3 – Kiểm tra
 
-| Thành phần | Địa chỉ |
-|---|---|
-| Prometheus | http://localhost:9090 |
-| Prometheus Targets | http://localhost:9090/targets |
-| Grafana | http://localhost:3000 |
-| Alertmanager | http://localhost:9093 |
-| cAdvisor | http://localhost:8080 |
-| Demo web trong Docker | http://localhost:8081 |
 
-Trong Prometheus Targets, kiểm tra Node Exporter của `vm-web`, `vm-db`, `vm-app`; Redis Exporter trên `vm-db`; HTTP probe của Nginx/API; TCP probe Redis/MariaDB; các target phụ trợ `lab-host-1` và cAdvisor nếu chúng được bật trong cấu hình.
+### 4. Thao tác vận hành nhanh
+- **Nạp lại cấu hình Prometheus** sau khi sửa `config/prometheus.yml` hoặc `config/alert.rules.yml`:
+  ```bash
+  curl -X POST http://localhost:9090/-/reload
+  # hoặc khởi động lại container: 
+  docker compose restart prometheus
+  ```
+- **Bật cảnh báo Telegram (tùy chọn):** Thực hiện theo hướng dẫn tại docs/telegram-notification.md (lưu token cục bộ tại secrets/telegram_token, bổ sung mount ./secrets:/etc/alertmanager/secrets:ro khi bật và không commit lên Git).
+- **Dừng toàn bộ lab:**
+  ```bash
+  docker compose down          # thêm -v nếu muốn xóa dữ liệu metric đã lưu
+  cd vagrant && vagrant halt   # tắt 3 VM Linux
+  ```
+
+### 5. Xử lý lỗi thường gặp
+- Lỗi *Hay tao file .env tu .env.example* khi chạy `docker compose up -d`: Chưa tạo tệp .env hoặc để trống GRAFANA_ADMIN_PASSWORD. Chạy lại `cp .env.example .env` và điền mật khẩu hợp lệ.
+- Lỗi trùng cổng (*port is already allocated*): Một ứng dụng khác trên máy đang dùng cổng 3000, 8080, 8081, 9090 hoặc 9093. Dừng ứng dụng đang chiếm cổng trước khi bật lab.
+- Lỗi `\r: command not found` khi chạy script `.sh` trên Windows: File bị chuyển sang định dạng xuống dòng CRLF. Chạy trên WSL/Git Bash hoặc chuyển về LF bằng `sed -i 's/\r$//' <ten-file.sh>`.
+- Target của 3 VM hiển thị DOWN trong Prometheus: Kiểm tra `vagrant status` để chắc chắn 3 VM đang chạy và mạng host-only `192.168.56.0/24` không bị tường lửa máy host chặn.
+- Lỗi ảo hóa khi chạy `vagrant up` trên Windows: Kiểm tra xung đột giữa VirtualBox với Hyper-V/WSL2 theo ghi chú trong `docs/vm-environment.md`.
+- Cảnh báo `HighCpuUsage` tự bật khi chưa chạy tải: Có thể do tiến trình cập nhật ngầm của Ubuntu (unattended-upgrades, dpkg) chạy trên VM 1 vCPU; xem hướng dẫn xử lý tại *Mục 5* của `docs/runbook.md`.
+
 
 Dừng monitoring stack: `docker compose down`.  
 Dừng các VM: vào thư mục `vagrant` và chạy `vagrant halt`.  
 Chỉ dùng `docker compose down -v` khi chủ động muốn xóa volume dữ liệu của Docker.
 
-## 5. Baseline và cảnh báo hiện tại
-
-Baseline Linux VM gần nhất được đo trong **18 giờ**, từ 2026-11-18 21:06 UTC đến 2026-11-19 15:06 UTC, bước lấy mẫu 60 giây, gồm 1081 mẫu cho mỗi chuỗi. Kết quả chi tiết ở `docs/baseline_result.md`.
-
-Cấu hình `config/alert.rules.yml` hiện có **9 luật cảnh báo**:
-- `NodeExporterDown`: mất kết nối Node Exporter của ba VM.
-- `ServiceDown`: HTTP probe thất bại.
-- `HighCpuUsage`: Warning 70%, Critical 90%, `for: 2m`.
-- `HighMemoryUsage`: Warning 80%, Critical 90%, `for: 5m`.
-- `DiskSpaceLow`: Warning 80%, Critical 90% trên filesystem root `/`, `for: 5m`.
-- `DiskSpaceLowSimulated`: cảnh báo metric disk giả lập, `for: 1m`.
-
-Các ngưỡng CPU 70/90%, RAM 80/90% và Disk 80/90% là **ngưỡng đề xuất đang dùng để thử nghiệm**, chưa phải ngưỡng vận hành cuối cùng được mentor phê duyệt. `DiskSpaceLowSimulated` là luật riêng để kiểm thử; không gộp kết quả của nó với luật `DiskSpaceLow` trên root filesystem thật. Chi tiết điều kiện xem `docs/architecture.md`.
-
-## 6. Kịch bản kiểm thử
-
-Các kịch bản Docker nằm trong `scenarios/`; kịch bản chạy trên Linux VM nằm trong `scenarios/vm/`.
-
-| Kịch bản | Đối tượng | Cảnh báo |
-|---|---|---|
-| CPU High | vm-web | HighCpuUsage |
-| Disk Full giả lập | vm-db | DiskSpaceLowSimulated |
-| Service Down | Nginx trên vm-web hoặc API trên vm-app | ServiceDown |
-
-Kịch bản Disk Full trên VM tạo filesystem loop thử nghiệm 200 MB và xuất metric `hkdn_sim_disk_used_percent` qua Node Exporter Textfile Collector. Vì vậy, kết quả xác minh luồng cảnh báo **DiskSpaceLowSimulated**, không được diễn giải thành kiểm chứng thành công luật `DiskSpaceLow` trên filesystem root thật.
-
-**Cách tính thời gian:**
-- Detection time bắt đầu sau khi thao tác gây lỗi đã hoàn tất và được xác nhận; script ghi mốc `START` ngay trước khi ghi `INJECT` và bắt đầu polling Prometheus API mỗi 2 giây. Kết thúc khi truy vấn thấy alert ở trạng thái `firing`.
-- Resolve time bắt đầu sau khi script hoàn tất thao tác khôi phục và ghi `RECOVER`; kết thúc khi truy vấn thấy alert không còn `firing`.
-- Đây là thời gian theo polling của script, độ phân giải xấp xỉ 2 giây; không đồng nhất với thời điểm Alertmanager gửi thông báo.
-
-Kết quả từng lần chạy và thời gian phát hiện/khôi phục được tổng hợp tại `scenarios/results.md`; log sự kiện chi tiết tại `scenarios/results/events.log`.
-
-## 7. Cấu trúc thư mục
-
-```text
-├── docker-compose.yml
-├── .env.example
-├── config/            # Prometheus, alert rules, Alertmanager, Blackbox
-├── dashboards/        # Dashboard JSON
-├── grafana/           # Provisioning datasource/dashboard
-├── vagrant/           # Vagrantfile và provisioning cho 3 Linux VM
-├── scenarios/         # Kịch bản Docker và Linux VM, kết quả kiểm thử
-├── tools/             # Công cụ đo baseline và đánh giá NAB
-└── docs/              # Kiến trúc, baseline, môi trường VM, runbook
+```
+├── docker-compose.yml       # triển khai Monitoring Stack (7 container)
+├── .env.example             # mẫu biến môi trường (copy sang .env khi chạy)
+├── .github/workflows/       # quy trình CI kiểm tra cú pháp cấu hình (promtool)
+├── config/                  # prometheus.yml, alert.rules.yml, alertmanager.yml, blackbox.yml, alertmanager.telegram.example.yml
+├── vagrant/                 # vagrantfile và provision/ (common.sh, web.sh, db.sh, app.sh) cho 3 VM
+├── grafana/provisioning/    # tự động nạp datasource (Prometheus) và thư mục dashboard HKDN N4.7
+├── dashboards/              # JSON dashboard export từ Grafana (host-service-overview.json)
+├── scenarios/               # kịch bản mô phỏng lỗi 
+├── tools/                   # script đo baseline (Baseline/baseline.py) và đánh giá NAB (nab_threshold_eval.py)
+├── docs/                    # kiến trúc, yêu cầu, baseline, môi trường VM, runbook, tích hợp, demo                 
 ```
 
-## 8. Quy tắc làm việc
+#### Tài liệu chính trong docs/:
+- Tổng quan tài liệu: `docs/README.md`
+- Phân tích & thiết kế: `docs/requirements.md`, `docs/architecture.md`, `docs/baseline_result.md`, `docs/nab_result.md`
+- Triển khai & vận hành: `docs/vm-environment.md`, `docs/runbook.md`, `docs/telegram-notification.md`
+- Kiểm thử & demo: `docs/integration_check.md`, `docs/demo-script.md`
+
+## Quy tắc làm việc
 
 1. Không commit trực tiếp vào `main`; làm việc trên nhánh `feature/<ten-viec>`.
 2. Mỗi task nên gắn với issue; nhánh và commit ghi rõ nội dung công việc.
@@ -146,18 +154,12 @@ Kết quả từng lần chạy và thời gian phát hiện/khôi phục đư�
 
 ## 10. Sản phẩm bàn giao
 
-- Sơ đồ kiến trúc: `docs/architecture.md` và `docs/architecture.drawio`/PNG.
-- Cấu hình monitoring và dashboard: `config/`, `dashboards/`.
-- Báo cáo baseline: `docs/baseline_result.md`.
-- Kịch bản và kết quả thử nghiệm: `scenarios/`.
-- Hướng dẫn môi trường VM: `docs/vm-environment.md`.
-- Runbook và tài liệu hướng dẫn: `docs/runbook.md`.
+- [ ] Sơ đồ kiến trúc giám sát (`docs/architecture.md` + `.drawio`/PNG)
+- [ ] Dashboard và cấu hình cảnh báo có version control
+- [ ] Bộ kịch bản lỗi và kết quả thử nghiệm (`scenarios/`)
+- [ ] Runbook xử lý cảnh báo và hướng dẫn dựng lại lab (`docs/runbook.md`, `README.md`)
 
 ## 11. Giới hạn cần lưu ý
 
-- Baseline hiện tại mới có 18 giờ dữ liệu, chưa đại diện cho chu kỳ dài hạn.
-- Ngưỡng tài nguyên vẫn là ngưỡng đề xuất, cần tiếp tục trao đổi với UTH và mentor VNPT.
-- Disk Full trên VM hiện xác minh metric mô phỏng qua Textfile Collector; chưa thay thế bài kiểm thử luật `DiskSpaceLow` trên filesystem root thật.
-- Alertmanager đang dùng receiver mặc định, chưa cấu hình gửi email/chat ra ngoài.
-- cAdvisor/Node Exporter của Docker Desktop là phần giám sát phụ trợ; metric container có thể chưa đầy đủ trên môi trường Docker Desktop.
-- Lab là prototype trên một máy host, chưa có HA và không kết nối hệ thống quản trị trung tâm dữ liệu thật.
+- Nếu chạy bằng Docker Desktop (Windows/macOS), Node Exporter (lab-host-1) đo máy ảo Linux bên trong Docker chứ không phải máy thật, và cAdvisor dùng nhãn id thay vì name ở các panel container. Các target này chỉ đóng vai trò phụ trợ; đối tượng giám sát chính là 3 VM Linux (vm-web, vm-db, vm-app).
+- Toàn bộ 9 luật cảnh báo trong config/alert.rules.yml (gồm 2 luật sẵn sàng NodeExporterDown, ServiceDown và 7 luật ngưỡng tài nguyên CPU 70%/90%, RAM 80%/90%, Disk root / 80%/90%, Disk giả lập >80%) đã được bật dựa trên kết quả đo baseline 18 giờ (docs/baseline_result.md) để phục vụ kiểm thử prototype. Đây là ngưỡng đề xuất trong phạm vi lab, chưa phải tiêu chuẩn production và đang chờ thống nhất chính thức với UTH cùng mentor VNPT. Luật ServiceDown hiện áp dụng cho HTTP probe (blackbox-http); chi tiết danh mục luật và quy trình xử lý xem tại docs/runbook.md.
