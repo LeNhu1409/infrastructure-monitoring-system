@@ -62,8 +62,8 @@ Hệ thống hiện bật 9 luật cảnh báo trong config/alert.rules.yml (chu
 vagrant status
 
 # Kiểm tra trạng thái dịch vụ
-vagrant ssh vm-web -c "systemctl status nginx --no paper"
-vagrant ssh vm-db -c "systemctl status mariadb redis-server --no paper"
+vagrant ssh vm-web -c "systemctl status nginx --no-paper"
+vagrant ssh vm-db -c "systemctl status mariadb redis-server --no-paper"
 vagrant ssh vm-app -c "systemctl status hkdn-api --no paper"
 
 # Xem log dịch vụ gần nhất
@@ -81,7 +81,7 @@ vagrant ssh vm-app -c "journalctl -u hkdn-api -n 50 --no-pager"
   ```bash
   # chạy trong thư mục vagrant/
   vagrant status
-  vagrant ssh <ten-vm> -c "systemctl status prometheus-node-exporter --no paper"
+  vagrant ssh <ten-vm> -c "systemctl status prometheus-node-exporter --no-paper"
   curl -I http://<ip-vm>:9100/metrics
   ```
 - **Thao tác xử lý khôi phục:**
