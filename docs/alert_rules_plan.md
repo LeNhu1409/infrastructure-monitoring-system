@@ -18,8 +18,8 @@ Lab gồm 3 máy ảo Linux (Vagrant), dùng chung một bộ luật và phân b
 
 | STT | Tên luật | Điều kiện | Mức | Ngưỡng | for | Phạm vi | Trạng thái |
 |---|---|---|---|---|---|---|---|
-| 1 | NodeExporterDown | `up{job="node"} == 0` | critical | không cần | 1m | 3 VM | đã bật |
-| 2 | ServiceDown | `probe_success{job="blackbox-http"} == 0` | critical | không cần | 30s | HTTP: demo-web, Nginx, API | đã bật, đã kiểm thử (Nginx 3/3; HTTP cổng 8000 2/3), chưa phủ TCP|
+| 1 | NodeExporterDown | `up{job="node",host=~"vm-web\|vm-db\|vm-app"} == 0` | critical | không cần | 1m | 3 VM | đã bật |
+| 2 | ServiceDown | `probe_success{job="blackbox-http"} == 0` | critical | không cần | 30s | HTTP: demo-web, Nginx, API | đã bật; HTTP Nginx 3/3, HTTP cổng 8000 2/3; chưa phủ TCP|
 | 3 | HighCpuUsage | CPU dùng > ngưỡng | warning / critical | 70% / 90% | 2m | 3 VM | đã bật, đã kiểm thử |
 | 4 | HighMemoryUsage | RAM dùng > ngưỡng | warning / critical | 80% / 90% | 5m | 3 VM | đã bật, chưa có kịch bản |
 | 5 | DiskSpaceLow | Disk `/` (ext4) dùng > ngưỡng | warning / critical | 80% / 90% | 5m | 3 VM | đã bật, chưa xác minh đầy đủ trên filesystem thật |
@@ -45,7 +45,7 @@ Rà soát ngày 28/11/2026:
 | Thành phần | Hiện trạng | Đánh giá |
 |---|---|---|
 | route | `group_by: [alertname, instance, mountpoint]`, `group_wait: 10s`, `group_interval: 1m`, `repeat_interval: 1h` | Phù hợp lab, `group_wait` ngắn để không làm chậm thời gian phát hiện |
-| receivers | Chỉ có `default`, chưa cấu hình kênh gửi | Cảnh báo chỉ xem được trên giao diện Alertmanager (`localhost:9093`), chưa gửi Telegram/email/webhook |
+| receivers | Chỉ có receiver `default`; chưa cấu hình kênh gửi thông báo ra bên ngoài như Telegram, Email hoặc Webhook | Cảnh báo chỉ xem được trên giao diện Alertmanager (`localhost:9093`), chưa gửi Telegram/email/webhook |
 | send_resolved | Chưa cấu hình | Cần bật khi thêm kênh gửi, vì email mặc định không gửi thông báo hết cảnh báo |
 | inhibit_rules | critical ức chế warning cùng `alertname`, `instance`, `mountpoint` | Khớp thiết kế warning/critical dùng chung `alertname`, **chưa có kịch bản kiểm thử** |
 
@@ -73,7 +73,7 @@ HTTP probe của API và Nginx thành công 100% trong khoảng đo, thời gian
 | Bước | Việc làm | Áp dụng cho lab |
 |---|---|---|
 | 1 | Phân loại chỉ số | `up`, `probe_success` chỉ có hai trạng thái nên không cần ngưỡng. CPU, RAM dao động nên đặt theo baseline. Disk gần như không đổi nên dùng ngưỡng tuyệt đối |
-| 2 | Chọn ngưỡng | Cao hơn rõ so với max baseline. CPU: max 13,7% nên chọn 70% / 90%. RAM: max 43,9% nên chọn 80% / 90%. Disk root: max 5,8% nên chọn 80% / 90% theo mức nguy hiểm thực tế |
+| 2 | Chọn ngưỡng | Đối chiếu baseline và lựa chọn ngưỡng phù hợp với mục tiêu vận hành lab. CPU: max 13,7% nên đề xuất 70% / 90%. RAM: max 43,9% nên đề xuất 80% / 90%. Disk root: max 5,8% nên đề xuất 80% / 90% theo mức dung lượng cần dự phòng |
 | 3 | Chọn `for:` | Đủ dài để bỏ qua đợt tăng ngắn, đủ ngắn để phát hiện kịp. CPU 2m, RAM và Disk 5m |
 | 4 | Kiểm tra | Chạy kịch bản trên VM (bảng 2.3). Kịch bản CPU 30 giây không kích hoạt cảnh báo, phù hợp với `for: 2m` |
 | 5 | Chốt số | Gửi bảng ngưỡng cho PM. Sau khi thống nhất, điền giá trị vào `alert.rules.yml`, chạy `docker compose restart prometheus` |
