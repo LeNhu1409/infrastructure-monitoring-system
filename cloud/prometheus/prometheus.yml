@@ -5,6 +5,9 @@ global:
     environment: cloud
     host: cloud-vm1
 
+rule_files:
+  - alert.rules.yml
+
 scrape_configs:
   - job_name: prometheus
     static_configs:
