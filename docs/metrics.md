@@ -42,6 +42,13 @@ Hệ thống sử dụng Prometheus để thu thập Metric từ bốn Exporter 
 - Blackbox Exporter kiểm tra khả năng truy cập của các dịch vụ thông qua HTTP và TCP. Prometheus lấy kết quả kiểm tra thông qua target `blackbox-exporter:9115`.
 - Ngoài bốn Exporter trên, Prometheus còn có job `prometheus` với target `localhost:9090` để tự giám sát hoạt động của chính nó.
 
+### 1.2. Phạm vi và thời điểm ghi nhận kết quả
+
+- Các giá trị thực tế trong tài liệu được ghi nhận qua các lần truy vấn Metric trên Prometheus trong quá trình kiểm tra hệ thống.
+- Các giá trị này phản ánh trạng thái tại thời điểm truy vấn, có thể thay đổi theo thời gian và điều kiện hoạt động của máy chủ, container và dịch vụ.
+- Kết quả kiểm tra trực tiếp 25 Metric được thực hiện để xác nhận các Metric có dữ liệu và truy vấn được trên Prometheus.
+- Kết quả kiểm tra trực tiếp 25 Metric và dữ liệu Baseline có phạm vi, thời điểm và mục đích khác nhau; không sử dụng một giá trị truy vấn tức thời để thay thế cho số liệu thống kê Baseline.
+
 ## 2. Node Exporter
 - Node Exporter được sử dụng để thu thập thông tin tài nguyên và trạng thái hoạt động của các máy chủ đang được giám sát, bao gồm CPU, RAM, Disk, Network và Uptime.
 
@@ -137,7 +144,7 @@ node_time_seconds - node_boot_time_seconds
 rate(container_cpu_usage_seconds_total{cpu="total",id="/docker"}[1m]) * 100
 ```
 
-- **Giá trị thực tế:** 1.0138589229
+- **Giá trị thực tế:** 2.1689504941
 
 ### 3.2. Docker cgroup Memory Usage
 - **Ý nghĩa:** Lượng bộ nhớ đang được sử dụng bởi cgroup /docker.
@@ -148,7 +155,7 @@ rate(container_cpu_usage_seconds_total{cpu="total",id="/docker"}[1m]) * 100
 container_memory_usage_bytes{id="/docker"}
 ```
 
-- **Giá trị thực tế:** 503603200
+- **Giá trị thực tế:** 437932032
 
 ### 3.3. Root cgroup Network Receive Rate (eth0)
 - **Ý nghĩa:** Tốc độ nhận dữ liệu mạng của root cgroup trên giao diện eth0.
@@ -158,7 +165,7 @@ container_memory_usage_bytes{id="/docker"}
 ```promql
 rate(container_network_receive_bytes_total{id="/",interface="eth0"}[1m])
 ```
-- **Giá trị thực tế:** 5871.331975206969
+- **Giá trị thực tế:** 1931.096729
 
 ### 3.4. Root cgroup Network Transmit Rate (eth0)
 - **Ý nghĩa:** Tốc độ gửi dữ liệu mạng của root cgroup trên giao diện eth0.
@@ -168,7 +175,7 @@ rate(container_network_receive_bytes_total{id="/",interface="eth0"}[1m])
 ```promql
 rate(container_network_transmit_bytes_total{id="/",interface="eth0"}[1m])
 ```
-- **Giá trị thực tế:** 13158.946810227562
+- **Giá trị thực tế:** 11411.681385
 
 ### 3.5. Docker Disk Read Rate (/dev/sdd)
 - **Ý nghĩa:** Tốc độ đọc dữ liệu từ thiết bị lưu trữ /dev/sdd của cgroup /docker.
@@ -187,7 +194,7 @@ rate(container_fs_reads_bytes_total{id="/docker",device="/dev/sdd"}[1m])
 ```promql
 rate(container_fs_writes_bytes_total{id="/docker",device="/dev/sdd"}[1m])
 ```
-- **Giá trị thực tế:** 3463.7351200156118
+- **Giá trị thực tế:** 462.835318
 
 **Ghi chú:** Các Metric Network sử dụng root cgroup (id="/") và giao diện mạng eth0. Các Metric Disk I/O sử dụng cgroup /docker và thiết bị /dev/sdd. Các giá trị thực tế là kết quả ghi nhận tại thời điểm thu thập.
 
@@ -206,13 +213,13 @@ rate(container_fs_writes_bytes_total{id="/docker",device="/dev/sdd"}[1m])
 - Blackbox Exporter được sử dụng để kiểm tra trạng thái hoạt động và khả năng truy cập của các Endpoint dịch vụ thông qua các giao thức HTTP và TCP.
 - Trong mô hình hiện tại, Blackbox Exporter được cấu hình để kiểm tra 5 Endpoint:
 
-| Giao thức | Endpoint | Dịch vụ |
-|---|---|---|
-| HTTP | `http://demo-web:80` | Demo Web |
-| HTTP | `http://192.168.56.11:80` | Nginx trên vm-web |
-| HTTP | `http://192.168.56.13:8000/health` | API trên vm-app |
-| TCP | `192.168.56.12:6379` | Redis trên vm-db |
-| TCP | `192.168.56.12:3306` | MariaDB trên vm-db |
+| Giao thức |         Endpoint                   |    Dịch vụ         |
+|    ---    |             ---                    |      ---           |
+| HTTP      | `http://demo-web:80`               | Demo Web           |
+| HTTP      | `http://192.168.56.11:80`          | Nginx trên vm-web  |
+| HTTP      | `http://192.168.56.13:8000/health` | API trên vm-app    |
+| TCP       | `192.168.56.12:6379`               | Redis trên vm-db   |
+| TCP       | `192.168.56.12:3306`               | MariaDB trên vm-db |
 
 - Prometheus thu thập kết quả kiểm tra thông qua hai job `blackbox-http` và `blackbox-tcp`.
 - Các metric của Blackbox Exporter phản ánh khả năng truy cập và trạng thái dịch vụ, không phản ánh mức sử dụng CPU, RAM hay Disk của máy chủ.
@@ -250,8 +257,17 @@ probe_http_status_code
 ```promql
 probe_duration_seconds
 ```
+- **Kết quả thực tế:**
 
-- **Ghi chú:** Giá trị thể hiện tổng thời gian thực hiện một lần kiểm tra Endpoint, có thể thay đổi theo từng lần đo.
+| Endpoint | Probe Duration (s) |
+|   ---    |        ---:        |
+| demo-web | 0.002484653        |
+| MariaDB  | 0.005391747        |
+| API      | 0.010358694        |
+| Nginx    | 0.007405182        |
+| Redis    | 0.004229614        |
+
+- **Ghi chú:** Kết quả trên là thời gian thực hiện probe tại thời điểm kiểm tra trực tiếp trên Prometheus. Giá trị có thể thay đổi theo từng lần đo và điều kiện hoạt động của dịch vụ.
 
 ## 6. Redis Exporter
 - Redis Exporter thu thập các metric về trạng thái, bộ nhớ, kết nối và hoạt động của Redis trên máy chủ `vm-db`.
@@ -280,7 +296,7 @@ redis_up{host="vm-db"}
 redis_memory_used_bytes{host="vm-db"}
 ```
 
-- **Giá trị thực tế:** 873280 Bytes (khoảng 0.83 MiB)
+- **Giá trị thực tế:** 872256 Bytes
 - **Ghi chú:** Giá trị thể hiện lượng bộ nhớ Redis sử dụng tại thời điểm truy vấn.
 
 ### 6.3. Connected Clients
@@ -304,7 +320,7 @@ redis_connected_clients{host="vm-db"}
 redis_commands_processed_total{host="vm-db"}
 ```
 
-- **Giá trị thực tế:** 1112
+- **Giá trị thực tế:** 122
 - **Ghi chú:** Đây là bộ đếm tích lũy, giá trị tăng theo số lệnh Redis xử lý.
 
 ### 6.5. Cache Hits
@@ -317,7 +333,7 @@ redis_keyspace_hits_total{host="vm-db"}
 ```
 
 - **Giá trị thực tế:** 0
-- **Ghi chú:** Chưa ghi nhận lần truy cập dữ liệu thành công tại thời điểm kiểm tra.
+- **Ghi chú:** Giá trị 0 cho biết bộ đếm chưa ghi nhận lượt tra cứu key thành công trong khoảng thời gian hoạt động của Redis tính đến thời điểm truy vấn.
 
 ### 6.6. Cache Misses
 - **Ý nghĩa:** Tổng số lần tra cứu key không tìm thấy.
@@ -329,7 +345,7 @@ redis_keyspace_misses_total{host="vm-db"}
 ```
 
 - **Giá trị thực tế:** 0
-- **Ghi chú:** Chưa ghi nhận lần truy cập không tìm thấy dữ liệu tại thời điểm kiểm tra.
+- **Ghi chú:** Giá trị 0 cho biết bộ đếm chưa ghi nhận lượt tra cứu key không tìm thấy trong khoảng thời gian hoạt động của Redis tính đến thời điểm truy vấn.
 
 ### 6.7. Database Keys
 - **Ý nghĩa:** Số lượng key được lưu trong từng Redis Database.
@@ -351,8 +367,7 @@ redis_db_keys{host="vm-db"}
 ```promql
 redis_uptime_in_seconds{host="vm-db"}
 ```
-
-- **Giá trị thực tế:** 3461 Seconds (s) (khoảng 57 phút 41 giây)
+- **Giá trị thực tế:** 585 Seconds (s)
 - **Ghi chú:** Thời gian hoạt động được tính từ lần khởi động Redis gần nhất.
 
 ## 7. Kết quả thu thập Metric từ lab-host-1 trong môi trường hiện tại
@@ -367,14 +382,14 @@ redis_uptime_in_seconds{host="vm-db"}
 
 | STT | Nhóm Metric                  | Giá trị thực tế | Đơn vị      |
 | --- |     ---                      |   ---           |             |
-| 1   | CPU Usage                    | 0.6069          | %           |
-| 2   | RAM Usage                    | 14.1440         | %           |
-| 3   | Disk C Available             | 10,467,934,208  | Bytes       |
-| 4   | Disk C Size                  | 241,286,770,688 | Bytes       |
-| 5   | Disk C Usage                 | 95.6612         | %           |
-| 6   | Network Receive Rate – eth0  | 41.6023         | Bytes/s     |
-| 7   | Network Transmit Rate – eth0 | 932.6563        | Bytes/s     |
-| 8   | Uptime                       | 10,733.15       | Seconds (s) |
+| 1   | CPU Usage                    | 1.0561          | %           |
+| 2   | RAM Usage                    | 13.9418         | %           |
+| 3   | Disk C Available             | 20203053056     | Bytes       |
+| 4   | Disk C Size                  | 241286770688    | Bytes       |
+| 5   | Disk C Usage                 | 91.6233         | %           |
+| 6   | Network Receive Rate – eth0  | 41.6032         | Bytes/s     |
+| 7   | Network Transmit Rate – eth0 | 932.6444        | Bytes/s     |
+| 8   | Uptime                       | 4764.45       | Seconds (s) |
 
 ### 7.2. Các truy vấn PromQL
 
@@ -419,7 +434,9 @@ node_time_seconds{host="lab-host-1"} - node_boot_time_seconds{host="lab-host-1"}
 ```
 
 ### 7.3. Nhận xét
-- Prometheus đã truy vấn thành công 8 metric từ máy chủ `lab-host-1`, bao gồm CPU, RAM, Disk, Network và Uptime. Các giá trị phản ánh trạng thái máy chủ tại thời điểm quan sát và có thể thay đổi theo thời gian.
+- Prometheus đã truy vấn thành công 8 Metric từ máy chủ `lab-host-1`, bao gồm CPU, RAM, Disk, Network và Uptime.
+- Các Metric phản ánh tình trạng sử dụng tài nguyên và thời gian hoạt động của máy chủ tại thời điểm kiểm tra.
+- Dữ liệu được cập nhật liên tục theo chu kỳ thu thập của Prometheus, do đó các giá trị có thể thay đổi theo thời gian và trạng thái hoạt động của máy chủ.
 
 ## 8. Thu thập Metric từ 3 VM sau khi hợp nhất cấu hình Node Exporter
 ### 8.1. Kiểm tra trạng thái thu thập Metric từ 3 VM
@@ -468,9 +485,9 @@ sum by (host, mode) (
 Kết quả CPU Usage:
 | Máy ảo | CPU Usage (%) |
 |  ---   |     ---       |
-| vm-web | 10.0686       |
-| vm-db  | 10.5449       |
-| vm-app | 7.9910        |
+| vm-web | 14.5022       |
+| vm-db  | 8.1441       |
+| vm-app | 39.0283        |
 
 - Ngoài mức sử dụng CPU tổng thể, hệ thống còn thu thập thời gian CPU theo từng chế độ hoạt động thông qua metric node_cpu_seconds_total. Dữ liệu được phân loại theo các mode như idle, user, system, iowait, irq, nice, softirq và steal.
 - Các dữ liệu này giúp theo dõi hoạt động CPU và hỗ trợ phân tích nguyên nhân khi mức sử dụng CPU tăng cao.
@@ -497,9 +514,9 @@ RAM Usage:
 - Kết quả RAM Usage:
 | Máy ảo | RAM Usage (%) |
 |  ---   |     ---       |
-| vm-web | 35.0547       |
-| vm-db  | 42.0810       |
-| vm-app | 35.4227       |
+| vm-web | 34.8340       |
+| vm-db  | 42.0832       |
+| vm-app | 35.4056       |
 
 Truy vấn PromQL:
 RAM Available:
@@ -523,9 +540,9 @@ node_memory_MemTotal_bytes{
 Thông tin dung lượng bộ nhớ:
 | Máy ảo | RAM khả dụng (Bytes) | Tổng RAM (Bytes) |
 |  ---   |     ---              |   ---            |
-| vm-web | 652357632            | 1003905024       |
-| vm-db  | 581267456            | 1003905024       |
-| vm-app | 648032256            | 1003905024       |
+| vm-web | 652816384            | 1003905024       |
+| vm-db  | 580272128            | 1003900928       |
+| vm-app | 647569408            | 1003905024       |
 
 - Các metric này giúp theo dõi tình trạng sử dụng bộ nhớ của từng VM và xác định máy chủ có mức tiêu thụ RAM cao.
 
@@ -554,9 +571,9 @@ Disk Usage:
 Kết quả Disk Usage:
 | Máy ảo | Disk Usage (%) |
 |  ---   |     ---        |
-| vm-web | 5.8329         |
-| vm-db  | 6.4277         |
-| vm-app | 5.6179         |
+| vm-web | 5.8525         |
+| vm-db  | 6.4479         |
+| vm-app | 5.6406         |
 
 Disk Available:
 
@@ -583,9 +600,9 @@ node_filesystem_size_bytes{
 Thông tin dung lượng ổ đĩa:
 | Máy ảo | Dung lượng còn khả dụng (Bytes) | Tổng dung lượng (Bytes) |
 |  ---   |     ---                         |   ---                   |
-| vm-web | 39131586560                     | 41555521536             |
-| vm-db  | 38884413440                     | 41555521536             |
-| vm-app | 39220973568                     | 41555521536             |
+| vm-web | 39123484672                     | 41555521536             |
+| vm-db  | 38876082176                     | 41555521536             |
+| vm-app | 39211540480                     | 41555521536             |
 
 - Các dữ liệu này giúp theo dõi dung lượng lưu trữ còn lại và tỷ lệ sử dụng ổ đĩa trên từng máy ảo.
 
@@ -644,9 +661,9 @@ node_boot_time_seconds{
 Kết quả Uptime:
 | Máy ảo | Uptime (Seconds) |
 |  ---   |     ---          |
-| vm-web | 2125.8985        |
-| vm-db  | 2062.5692        |
-| vm-app | 1980.4508        |
+| vm-web | 903.8533         |
+| vm-db  | 2935.4635        |
+| vm-app | 825.2290        |
 
 Số tiến trình đang chạy:
 ```promql
@@ -656,11 +673,11 @@ node_procs_running{
 }
 ```
 - Số tiến trình đang chạy (`node_procs_running`):
-| Máy ảo | Số tiến trình |
-|  ---   |     ---       |
-| vm-web | 4             |
-| vm-db  | 4             |
-| vm-app | 3             |
+| Máy ảo | Số tiến trình  |
+|  ---   |     ---        |
+| vm-web | Chưa có dữ liệu|
+| vm-db  | Chưa có dữ liệu|
+| vm-app | Chưa có dữ liệu|
 
 Load Average 1 phút:
 ```promql
@@ -673,24 +690,20 @@ node_load1{
 | Máy ảo | Load Average 1 phút |
 |  ---   |     ---             |
 | vm-web | 0                   |
-| vm-db  | 0.01                |
+| vm-db  | 0                   |
 | vm-app | 0                   |
 
-- Các thông tin này hỗ trợ đánh giá thời gian hoạt động và tình trạng tải của từng máy chủ.
-- `node_procs_running`: Số lượng tiến trình đang chạy trên máy chủ.
+- Các thông tin Uptime và Load Average hỗ trợ đánh giá thời gian hoạt động và tình trạng tải của từng máy chủ.
+- `node_procs_running`: Metric dùng để theo dõi số tiến trình đang chạy trên máy chủ; dữ liệu chưa được xác nhận trong lần kiểm tra hiện tại.
 - `node_load1`: Giá trị tải trung bình của hệ thống trong 1 phút, không phải phần trăm sử dụng CPU.
 
 ### 8.7. Nhận xét kết quả thu thập
-
-- Sau khi hợp nhất cấu hình Node Exporter vào job `node`, Prometheus có thể thu thập metric từ cả ba VM thông qua cùng một job và phân biệt từng máy chủ bằng nhãn `host`.
-- Kết quả thu thập cho thấy:
-  - Cả ba VM `vm-web`, `vm-db` và `vm-app` đều có trạng thái UP.
-  - CPU Usage của ba máy ảo trong lần ghi nhận này dao động khoảng 7.99% đến 10.54%.
-  - RAM Usage dao động khoảng 35.05% đến 42.08%.
-  - Disk Usage trên phân vùng `/` dao động khoảng 5.62% đến 6.43%.
-  - Các metric Network ghi nhận dữ liệu truyền nhận và trạng thái các giao diện mạng.
-  - Hệ thống thu thập thêm Uptime, số tiến trình và Load Average để hỗ trợ theo dõi tình trạng hoạt động của máy chủ.
-- Như vậy, cấu hình Prometheus hiện tại đáp ứng việc thu thập và phân loại các nhóm metric cơ bản từ ba máy ảo thông qua một job Node Exporter chung.
+- Sau khi hợp nhất cấu hình Node Exporter vào job `node`, Prometheus có thể thu thập Metric từ cả ba VM thông qua cùng một job và phân biệt từng máy chủ bằng nhãn `host`.
+- Cả ba VM `vm-web`, `vm-db` và `vm-app` đều có trạng thái UP.
+- Hệ thống thu thập được các nhóm Metric về CPU, RAM, Disk, Network và Uptime từ cả ba máy ảo.
+- Các Metric bổ sung như Uptime và Load Average hỗ trợ theo dõi tình trạng hoạt động của từng máy chủ. Metric Process Count đã được xác định trong cấu hình truy vấn nhưng chưa ghi nhận dữ liệu trong lần kiểm tra hiện tại.
+- Các giá trị thực tế có thể thay đổi theo thời gian và trạng thái hoạt động của từng VM.
+- Như vậy, cấu hình Prometheus hiện tại đáp ứng việc thu thập và phân loại các nhóm Metric cơ bản từ ba máy ảo thông qua một job Node Exporter chung.
 
 ## 9. Tổng kết
 - Hệ thống đã lựa chọn và ghi nhận 25 Metric tiêu biểu từ 4 Exporter. Danh sách 25 Metric này được thống kê riêng theo từng Exporter. Ngoài ra, tài liệu còn bổ sung kết quả kiểm chứng chi tiết các nhóm Metric CPU, RAM, Disk, Network và thông tin hệ thống trên `lab-host-1` cùng ba máy ảo `vm-web`, `vm-db` và `vm-app`. Các Metric bổ sung phục vụ việc kiểm chứng và đánh giá kết quả thu thập, không được tính vào tổng số 25 Metric tiêu biểu.
