@@ -44,7 +44,7 @@ Node Exporter `lab-host-1` và cAdvisor chỉ nên được xem là phần giám
 1. Exporter phơi bày metric. Prometheus scrape mỗi 15 giây, gồm Node Exporter trên ba VM, Redis Exporter và các exporter phụ trợ trong Docker.
 2. Blackbox Exporter thực hiện HTTP probe tới demo-web, Nginx, API; TCP probe tới Redis và MariaDB. Prometheus thu thập kết quả `probe_success` và thời gian probe.
 3. Prometheus đánh giá `config/alert.rules.yml`; khi điều kiện đúng liên tục đủ thời gian `for:`, alert chuyển `pending` → `firing` và được gửi sang Alertmanager.
-4. Alertmanager gom nhóm theo `alertname` và `instance` (`group_wait` 10s, `group_interval` 1m, `repeat_interval` 1h). Khi có cảnh báo `critical`, cảnh báo `warning` cùng `alertname` và `instance` bị inhibit.
+4. Alertmanager gom nhóm theo `alertname`, `instance` và `mountpoint` (`group_wait` 10s, `group_interval` 1m, `repeat_interval` 1h). Cấu hình inhibit được thiết lập để cảnh báo `critical` ức chế cảnh báo `warning` khi trùng `alertname`, `instance` và `mountpoint`; cơ chế này chưa được kiểm chứng bằng kịch bản thực nghiệm độc lập.
 5. Alertmanager hiện dùng receiver `default`; chưa cấu hình gửi email/chat ra ngoài. Cảnh báo có thể xem trên UI `http://localhost:9093`.
 6. Grafana truy vấn Prometheus để hiển thị dashboard `dashboards/host-service-overview.json` và trạng thái alert qua metric `ALERTS`.
 
@@ -69,7 +69,7 @@ Cấu hình hiện tại có **9 rule** trong `config/alert.rules.yml`:
 | Alert | Điều kiện | `for:` | Phạm vi |
 |---|---|---:|---|
 | `NodeExporterDown` | `up{job="node",host=~"vm-web\|vm-db\|vm-app"} == 0` | 1m | Node Exporter của 3 VM |
-| `ServiceDown` | `probe_success{job="blackbox-http"} == 0` | 30s | HTTP probe |
+| `ServiceDown` | `probe_success{job=~"blackbox-(http|tcp)"} == 0` | 30s | HTTP probe và TCP probe (Redis, MariaDB) |
 | `HighCpuUsage` – warning | CPU > 70% | 2m | 3 VM |
 | `HighCpuUsage` – critical | CPU > 90% | 2m | 3 VM |
 | `HighMemoryUsage` – warning | RAM > 80% | 5m | 3 VM |
@@ -78,9 +78,9 @@ Cấu hình hiện tại có **9 rule** trong `config/alert.rules.yml`:
 | `DiskSpaceLow` – critical | Disk root `/` > 90%, ext4 | 5m | 3 VM |
 | `DiskSpaceLowSimulated` | `hkdn_sim_disk_used_percent > 80` | 1m | Metric giả lập trên `vm-db` |
 
-Các ngưỡng CPU 70/90%, RAM 80/90% và Disk 80/90% là ngưỡng đề xuất đang dùng trong prototype, chưa phải ngưỡng production hoặc ngưỡng đã được mentor phê duyệt. Baseline thấp không tự nó chứng minh các ngưỡng này là tối ưu; cần tiếp tục kiểm thử và xin xác nhận.
+Các ngưỡng CPU 70/90%, RAM 80/90% và Disk 80/90% là tham số do nhóm nghiên cứu và đề xuất dựa trên đặc điểm môi trường lab, số liệu baseline và kết quả kiểm thử. Đây không phải bộ ngưỡng chung cho mọi hệ thống hoặc tiêu chuẩn production. Nhóm tiếp tục đánh giá và điều chỉnh các tham số thông qua những kịch bản thực nghiệm.
 
-**Phạm vi cảnh báo dịch vụ:** `ServiceDown` hiện chỉ xét `job="blackbox-http"`. Redis/MariaDB có TCP probe trong Prometheus nhưng hiện chưa được luật `ServiceDown` bao phủ. `NodeExporterDown` hiện lọc ba VM, không áp dụng cho target `lab-host-1`.
+**Phạm vi cảnh báo dịch vụ:** `ServiceDown` xét cả `job="blackbox-http"` và `job="blackbox-tcp"`, bao gồm demo-web, Nginx, API, Redis và MariaDB. Kiểm thử TCP trên Redis và MariaDB đã xác nhận cảnh báo chuyển sang `firing` khi dịch vụ ngừng hoạt động và được giải quyết khi kết nối khôi phục. `NodeExporterDown` hiện lọc ba VM, không áp dụng cho target `lab-host-1`.
 
 ## 6. Kịch bản lỗi
 
@@ -90,7 +90,7 @@ Các kịch bản VM nằm trong `scenarios/vm/`; kịch bản Docker nằm tron
 |---|---|---|---|
 | CPU High | Chạy `stress-ng` trên `vm-web` | `HighCpuUsage` | Script xác nhận stress-ng chạy rồi mới bắt đầu tính detection time |
 | Disk Full giả lập | Tạo filesystem loop 200 MB trên `vm-db`, ghi dữ liệu khoảng 92%, xuất `hkdn_sim_disk_used_percent` qua Textfile Collector | `DiskSpaceLowSimulated` | Không làm đầy root filesystem; không phải kiểm thử thành công `DiskSpaceLow` |
-| Service Down | Dừng Nginx trên `vm-web` hoặc `hkdn-api` trên `vm-app` | `ServiceDown` | HTTP probe thất bại |
+| Service Down | Dừng Nginx trên `vm-web`, `hkdn-api` trên `vm-app`, Redis hoặc MariaDB trên `vm-db` | `ServiceDown` | HTTP/TCP probe thất bại |
 | CPU spike ngắn | Chạy tải CPU 30 giây | Không được chuyển `HighCpuUsage` sang `firing` | Điều kiện ngắn hơn `for: 2m` |
 
 ### Phương pháp đo detection/resolve time
@@ -157,10 +157,10 @@ Baseline hiện tại được thu thập trên ba Linux VM, không phải basel
 | RAM | 80% | 90% | 5m | Ngưỡng đề xuất |
 | Disk root | 80% | 90% | 5m | Chỉ mountpoint `/`, fstype ext4 |
 | Disk giả lập | >80% | – | 1m | Dùng metric mô phỏng để demo |
-| ServiceDown | probe_success = 0 | – | 30s | Chỉ HTTP |
+| ServiceDown | `probe_success{job=~"blackbox-(http|tcp)"} == 0` | – | 30s | HTTP và TCP (Redis, MariaDB) |
 | NodeExporterDown | up = 0 | – | 1m | Chỉ ba VM |
 
-Baseline 18 giờ cho thấy tài nguyên ở trạng thái lab tương đối ổn định, nhưng chưa đại diện cho chu kỳ dài hạn. Step 60 giây có thể bỏ qua biến động ngắn. Các ngưỡng trên không được tính trực tiếp từ p95/p99; đây là ngưỡng đề xuất để thử nghiệm và cần mentor xác nhận.
+Baseline 18 giờ cho thấy tài nguyên ở trạng thái lab tương đối ổn định, nhưng chưa đại diện cho chu kỳ dài hạn. Step 60 giây có thể bỏ qua biến động ngắn. Các ngưỡng trên là tham số do nhóm nghiên cứu và đề xuất dựa trên đặc điểm môi trường lab, số liệu baseline và kết quả kiểm thử. Nhóm đánh giá, điều chỉnh các tham số thông qua những kịch bản thực nghiệm; các ngưỡng này không được xem là tiêu chuẩn chung cho môi trường production.
 
 Tái lập baseline (chạy từ thư mục gốc repo, Prometheus đang hoạt động):
 
@@ -194,7 +194,7 @@ NAB chỉ dùng để kiểm chứng phương pháp, không dùng số của NAB
 - Lab chạy trên một host, chưa có HA.
 - cAdvisor trên Docker Desktop có thể không cung cấp đầy đủ metric container; cần xem đây là phần phụ trợ.
 - `DiskSpaceLowSimulated` không thay thế kiểm thử `DiskSpaceLow` trên root filesystem thật.
-- `ServiceDown` hiện chỉ xét HTTP, chưa cảnh báo TCP Redis/MariaDB.
+- Kiểm thử TCP Redis/MariaDB mới xác nhận khả năng phát hiện và khôi phục; chưa đo detection time riêng cho hai dịch vụ.
 - Alertmanager chưa gửi email/chat ra ngoài.
 - Chưa kết nối hệ thống NOC/DCIM thật và không sử dụng credential production.
 

@@ -100,3 +100,8 @@
 2026-11-21T20:42:28Z RECOVER scenario=cpu_high vm=vm-web
 2026-11-21T20:42:59Z RESOLVED alert=HighCpuUsage resolve_time=31s
 2026-11-21T20:42:59Z DONE scenario=cpu_high vm=vm-web
+2026-12-09T19:03:27Z INJECT scenario=service_down vm=vm-web service=nginx duration=120s
+2026-12-09T19:04:27Z DETECTED alert=ServiceDown detection_time=60s
+2026-12-09T19:05:32Z RECOVER scenario=service_down vm=vm-web
+2026-12-09T19:05:58Z RESOLVED alert=ServiceDown resolve_time=26s
+2026-12-09T19:05:58Z DONE scenario=service_down vm=vm-web

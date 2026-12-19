@@ -153,6 +153,16 @@ vagrant ssh vm-app -c "journalctl -u hkdn-api -n 50 --no-pager"
 - **Khả năng cảnh báo giả:** Tăng tải ngắn khi mới khởi động VM, cập nhật ngầm Ubuntu trên máy 1 vCPU, hoặc chạy kịch bản **CPU spike 30 giây** (`bash scenarios/vm/01_cpu_high_vm.sh 30` — ngắn hơn `for: 2m`, chỉ lên `pending` rồi tự hạ).
 
 
+- **Ý nghĩa**: HTTP hoặc TCP probe thất bại liên tục quá 30 giây.
+- **Kiểm tra**:
+  - Xem `http://localhost:9090/targets` để xác định probe thất bại.
+  - Nginx: `vagrant ssh vm-web -c "systemctl status nginx"`.
+  - API: `vagrant ssh vm-app -c "systemctl status hkdn-api"`.
+  - Redis: `vagrant ssh vm-db -c "systemctl status redis-server"`.
+  - MariaDB: `vagrant ssh vm-db -c "systemctl status mariadb"`.
+- **Xử lý**: kiểm tra log dịch vụ bằng `journalctl`, xác định nguyên nhân rồi mới khởi động lại.
+- **Có thể là cảnh báo giả khi**: Blackbox Exporter hoặc mạng nội bộ gặp lỗi trong khi dịch vụ vẫn hoạt động.
+
 ### 4.4. `HighMemoryUsage` (`warning` / `critical`)
 
 - **Ý nghĩa và nguyên nhân:** Tỷ lệ dùng RAM trên VM vượt ngưỡng (`80%` warning / `90%` critical) liên tục 5 phút (mỗi VM có 1 GB RAM; baseline nền ~36% trên `vm-web`/`vm-app` và ~43% trên `vm-db`).
