@@ -11,9 +11,21 @@ rule_files:
   - /etc/prometheus/alert.rules.yml
 
 scrape_configs:
+   # Self-monitoring: Prometheus tự thu thập metric của chính nó.
   - job_name: prometheus
     static_configs:
       - targets: ["localhost:9090"]
+
+  # Giám sát trạng thái và hiệu năng Alertmanager.
+  - job_name: alertmanager
+    static_configs:
+      - targets: ["alertmanager:9093"]
+
+  # Giám sát trạng thái và hiệu năng Grafana.
+  - job_name: grafana
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["grafana:3000"]
 
   - job_name: node
     static_configs:
