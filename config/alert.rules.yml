@@ -19,6 +19,10 @@ groups:
         for: 30s
         labels:
           severity: critical
+        annotations:
+          summary: "Dịch vụ {{ $labels.service }} không phản hồi"
+          description: "Kiểm tra kết nối tới {{ $labels.instance }} thất bại trong hơn 30 giây."
+
       # Cảnh báo khi Alertmanager mất kết nối.
       - alert: AlertmanagerDown
         expr: up{job="alertmanager"} == 0
