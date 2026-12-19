@@ -14,8 +14,8 @@
   - `vm-app`: Python API.
 - Chu kỳ scrape Prometheus: 15 giây.
 - Baseline gần nhất: 18 giờ, bước lấy mẫu 60 giây.
-- Thời gian kiểm thử: 06/11/2026 – 29/11/2026.
-
+- Thời gian kiểm thử: 06/11/2026 – 04/12/2026.
+- Các kiểm thử bổ sung gồm CPU Warning/Critical và TCP trong tháng 11, HTTP ngày 04/12/2026.
 ### Phương pháp ghi nhận
 
 - **Detection time:** thời gian từ mốc `START` sau khi thao tác gây lỗi hoàn tất và được xác nhận thành công đến lần polling Prometheus đầu tiên phát hiện cảnh báo ở trạng thái `firing`. Script truy vấn Prometheus API định kỳ mỗi 2 giây.
@@ -48,9 +48,7 @@
 | vm-app - API Down | Thành công | 51 giây | 33 giây | ServiceDown |
 
 ### 3.2. Các đợt kiểm thử lặp lại gần nhất
-
-Service Down và Disk Full giả lập được kiểm thử lặp lại ngày 19/11/2026; CPU High được kiểm thử bổ sung ngày 21/11/2026.
-
+Service Down và Disk Full giả lập được kiểm thử lặp lại ngày 19/11/2026; CPU High được kiểm thử bổ sung ngày 21/11/2026. Kiểm thử HTTP được bổ sung ngày 04/12/2026.
 #### Service Down - vm-web (Nginx)
 
 | Lần thử | Detection time | Resolve time | Kết quả |
@@ -191,7 +189,15 @@ Trong kiểm thử bổ sung ngày 29/11, mức CPU khoảng 77,51% đã kích h
 
 Kết quả mới chứng minh được luồng phát hiện và khôi phục đối với metric dung lượng giả lập. Tuy nhiên, không nên xem đây là bằng chứng rằng cảnh báo `DiskSpaceLow` trên filesystem thật đã được xác minh hoàn toàn.
 
-### 5.4. Đối chiếu với Baseline
+### 5.4. Khả năng phát hiện HTTP Service Down
+
+- Cảnh báo `HttpEndpointDown` phát hiện thành công sự cố ngừng dịch vụ tại `http://localhost:8000` trong **2/3 lần** kiểm thử.
+- Detection time lần lượt là 55 giây và 34 giây, trung bình **44,5 giây**.
+- Lần thử thứ ba không ghi nhận cảnh báo chuyển sang `FIRING`, do đó không tính vào thời gian trung bình.
+- Chưa có số liệu Resolve time đủ tin cậy để đưa vào thống kê.
+- Trên trang `Targets`, job `blackbox-http` vẫn giữ trạng thái `UP` do trỏ tới endpoint `/probe` của Blackbox Exporter. Cần đối chiếu `probe_success` và trang `Alerts` để xác nhận trạng thái endpoint đích.
+
+### 5.5. Đối chiếu với Baseline
 
 Baseline 18 giờ cho thấy tài nguyên trong điều kiện đo tương đối ổn định:
 
@@ -202,7 +208,7 @@ Baseline 18 giờ cho thấy tài nguyên trong điều kiện đo tương đố
 
 Các ngưỡng CPU 70/90%, RAM 80/90% và Disk 80/90% là tham số do nhóm nghiên cứu và đề xuất dựa trên đặc điểm môi trường lab, số liệu baseline và kết quả kiểm thử. Việc lựa chọn các ngưỡng cần được đánh giá qua thực nghiệm; chúng không phải bộ ngưỡng tối ưu hoặc tiêu chuẩn chung cho mọi hệ thống.
 
-### 5.5. Hạn chế
+### 5.6. Hạn chế
 
 - Baseline mới được thu thập trong 18 giờ, chưa đại diện đầy đủ cho chu kỳ hoạt động 24 giờ hoặc tải dài hạn.
 - Chu kỳ lấy mẫu baseline là 60 giây nên có thể bỏ qua một số biến động ngắn.
@@ -222,6 +228,7 @@ Các lần kiểm thử lặp lại gần nhất ghi nhận:
 | Service Down - vm-web | 3/3 | 64,67 giây | 31 giây |
 | CPU High - vm-web | 3/3 | 171 giây | 32 giây |
 | Disk Full giả lập - vm-db | 3/3 | 88,33 giây | 34 giây |
+| HTTP Service - vm-web | 2/3 | 44,5 giây | 34 giây |
 
 Kết quả chứng minh được luồng giám sát, phát hiện cảnh báo và khôi phục đối với ba kịch bản thử nghiệm. Trong đó, Disk Full giả lập đã được kiểm thử thành công sau khi điều chỉnh cơ chế tạo metric.
 

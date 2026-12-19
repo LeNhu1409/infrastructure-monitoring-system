@@ -69,8 +69,8 @@ scrape_configs:
       - target_label: __address__
         replacement: blackbox-exporter:9115
 
-  # Kiểm tra cổng TCP qua Blackbox Exporter (Redis trên vm-db).
-  # ServiceDown hiện hỗ trợ cả HTTP và TCP probe.
+  # Kiểm tra cổng TCP qua Blackbox Exporter (Redis và MariaDB trên vm-db).
+  # ServiceDown hỗ trợ cả HTTP và TCP probe.
   # Biểu thức được cấu hình trong config/alert.rules.yml.
   - job_name: blackbox-tcp
     metrics_path: /probe
