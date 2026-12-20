@@ -105,3 +105,15 @@
 2026-12-09T19:05:32Z RECOVER scenario=service_down vm=vm-web
 2026-12-09T19:05:58Z RESOLVED alert=ServiceDown resolve_time=26s
 2026-12-09T19:05:58Z DONE scenario=service_down vm=vm-web
+2026-12-19T17:48:35Z INJECT scenario=cpu_high vm=vm-web duration=300s
+2026-12-19T17:51:16Z DETECTED alert=HighCpuUsage detection_time=161s
+2026-12-19T18:01:44Z INJECT scenario=cpu_high vm=vm-web duration=300s
+2026-12-19T18:04:15Z DETECTED alert=HighCpuUsage detection_time=151s
+2026-12-19T18:06:48Z RECOVER scenario=cpu_high vm=vm-web
+2026-12-19T18:07:00Z RESOLVED alert=HighCpuUsage resolve_time=12s
+2026-12-19T18:07:00Z DONE scenario=cpu_high vm=vm-web
+2026-12-19T18:08:42Z INJECT scenario=cpu_high vm=vm-web duration=300s
+2026-12-19T18:11:15Z DETECTED alert=HighCpuUsage detection_time=153s
+2026-12-19T18:13:46Z RECOVER scenario=cpu_high vm=vm-web
+2026-12-19T18:14:00Z RESOLVED alert=HighCpuUsage resolve_time=14s
+2026-12-19T18:14:00Z DONE scenario=cpu_high vm=vm-web

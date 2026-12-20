@@ -13,7 +13,7 @@ groups:
           summary: "Mất kết nối metric của {{ $labels.instance }}"
           description: "Prometheus không scrape được {{ $labels.instance }} trong hơn 1 phút."
 
-            # Cảnh báo khi HTTP hoặc TCP probe thất bại.
+      # Cảnh báo khi HTTP hoặc TCP probe thất bại.
       - alert: ServiceDown
         expr: probe_success{job=~"blackbox-(http|tcp)"} == 0
         for: 30s
@@ -22,6 +22,26 @@ groups:
         annotations:
           summary: "Dịch vụ {{ $labels.service }} không phản hồi"
           description: "Kiểm tra kết nối tới {{ $labels.instance }} thất bại trong hơn 30 giây."
+
+      # Cảnh báo khi Alertmanager mất kết nối.
+      - alert: AlertmanagerDown
+        expr: up{job="alertmanager"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Alertmanager mất kết nối"
+          description: "Prometheus không scrape được Alertmanager trong hơn 1 phút."
+
+      # Cảnh báo khi Grafana mất kết nối.
+      - alert: GrafanaDown
+        expr: up{job="grafana"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Grafana mất kết nối"
+          description: "Prometheus không scrape được Grafana trong hơn 1 phút."
 
   # Các luật giám sát tài nguyên.
   # Ngưỡng cảnh báo do nhóm nghiên cứu và đề xuất
