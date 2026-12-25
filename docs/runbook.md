@@ -24,7 +24,7 @@ Cách dùng: xem tên cảnh báo (`alertname`), máy chủ (`host`/`instance`) 
 - **Bước 1 – Tiếp nhận và Xác nhận (Acknowledge):**
   - Kiểm tra trạng thái cảnh báo (`pending` hay `firing`), nhãn `alertname`, `host`, `instance`, `severity` trên Alertmanager (`http://localhost:9093`) hoặc panel **Cảnh báo đang firing** trên Grafana.
    - Mở dashboard **HKDN N4.7 - Host & Service Overview**, dùng bộ lọc **Máy chủ**, **Dịch vụ**, **Mountpoint** ở góc trên để quan sát xu hướng metric trước và tại thời điểm phát sinh sự cố.
-   - *Lưu ý cơ chế giảm nhiễu (`inhibit`): khi một cảnh báo mức `critical` đang `firing`, Alertmanager sẽ tự động ức chế cảnh báo mức `warning` có cùng *alertname*, *instance* và *mountpoint*. (Trên bảng Grafana đọc trực tiếp từ ALERTS của Prometheus vẫn có thể hiển thị đồng thời cả hai dòng warning và critical.)
+   - *Lưu ý cơ chế giảm nhiễu* (`inhibit`): khi một cảnh báo mức `critical` đang `firing`, Alertmanager sẽ tự động ức chế cảnh báo mức `warning` có cùng *alertname*, *instance* và *mountpoint*. (Trên bảng Grafana đọc trực tiếp từ ALERTS của Prometheus vẫn có thể hiển thị đồng thời cả hai dòng warning và critical.)
 - **Bước 2 – Khoanh vùng và Phân loại (Triage):**
   - Xác định lỗi nằm ở tầng máy chủ VM (`vm-web`, `vm-db`, `vm-app`), tầng dịch vụ ứng dụng (`nginx`, `hkdn-api`, `mariadb`, `redis-server`, `hkdn-demo-web`) hay tầng thu thập (`node_exporter`, `prometheus`, `blackbox`).
    - Đối chiếu **Mục Hướng dẫn nhận diện và xử lý Cảnh báo giả (False Positive)** để loại trừ cảnh báo giả (False Positive) hoặc hoạt động chạy kịch bản kiểm thử trước khi can thiệp.
@@ -52,9 +52,11 @@ Hệ thống hiện bật 9 luật cảnh báo trong config/alert.rules.yml (chu
 > - Các ngưỡng CPU (70%/90%), RAM (80%/90%) và Disk (80%/90%) là ngưỡng đề xuất cho prototype dựa trên đợt đo baseline 18 giờ (docs/baseline_result.md: CPU trung bình ~3,5–3,8%, p95 ~4,1–4,4%; RAM trung bình ~36,1–43,4%; Disk / ~4,9–5,7%), chưa phải ngưỡng tiêu chuẩn production và đang chờ UTH cùng mentor VNPT phê duyệt.
 > - `NodeExporterDown` chỉ lọc cho 3 VM Linux, không áp dụng cho target phụ trợ `lab-host-1` trong Docker.
 > - Hiện tại, `ServiceDown` chỉ xét `job="blackbox-http"`; `Redis (:6379)` và `MariaDB (:3306)` đã có `blackbox-tcp probe` nhưng chưa được bao phủ trong luật `ServiceDown` trừ khi đổi biểu thức sang `job=~"blackbox-.*"`.
+
+
+
 ## 4. Hướng dẫn xử lý chi tiết theo từng kịch bản sự cố
 
-#### 
 ### 4.0. Lệnh kiểm tra nhanh 3 VM Linux (chạy từ thư mục `vagrant/`)
 
 ```bash
@@ -62,9 +64,9 @@ Hệ thống hiện bật 9 luật cảnh báo trong config/alert.rules.yml (chu
 vagrant status
 
 # Kiểm tra trạng thái dịch vụ
-vagrant ssh vm-web -c "systemctl status nginx --no-paper"
-vagrant ssh vm-db -c "systemctl status mariadb redis-server --no-paper"
-vagrant ssh vm-app -c "systemctl status hkdn-api --no-paper"
+vagrant ssh vm-web -c "systemctl status nginx --no-pager"
+vagrant ssh vm-db -c "systemctl status mariadb redis-server --no-pager"
+vagrant ssh vm-app -c "systemctl status hkdn-api --no-pager"
 
 # Xem log dịch vụ gần nhất
 vagrant ssh vm-web -c "journalctl -u nginx -n 50 --no-pager"
@@ -103,11 +105,11 @@ vagrant ssh vm-app -c "journalctl -u hkdn-api -n 50 --no-pager"
     ```bash
     # Với Nginx trên vm-web (chạy từ thư mục vagrant/)
     vagrant ssh vm-web -c "systemctl status nginx --no-pager; journalctl -u nginx -n 30 --no-pager"
-    curl -i [http://192.168.56.11:80](http://192.168.56.11:80)
+    curl -i [http://192.168.56.11:80]
 
     # Với API trên vm-app (chạy từ thư mục vagrant/)
     vagrant ssh vm-app -c "systemctl status hkdn-api --no-pager; journalctl -u hkdn-api -n 30 --no-pager"
-    curl -i [http://192.168.56.13:8000/health](http://192.168.56.13:8000/health)
+    curl -i [http://192.168.56.13:8000/health]
 
     # Với demo-web trong Docker (chạy tại thư mục gốc repo)
     docker ps -a --filter "name=hkdn-demo-web"
@@ -129,7 +131,7 @@ vagrant ssh vm-app -c "journalctl -u hkdn-api -n 50 --no-pager"
 
 ### 4.3. `HighCpuUsage` (`warning` / `critical` – Kịch bản lỗi số 1)
 
-- **Ý nghĩa và nguyên nhân:** Tỷ lệ dùng CPU trên VM vượt ngưỡng cấu hình (`70%` warning / `90%` critical) liên tục 2 phút. Trong lab thường do kịch bản tạo tải `scenarios/vm/01_cpu_high_vm.sh` (`stress-ng`), tiến trình cập nhật ngầm Ubuntu (`unattended-uupgrades`, `dpkg`) trên VM 1 vCPU, hoặc tiến trình ứng dụng bị treo.
+- **Ý nghĩa và nguyên nhân:** Tỷ lệ dùng CPU trên VM vượt ngưỡng cấu hình (`70%` warning / `90%` critical) liên tục 2 phút. Trong lab thường do kịch bản tạo tải `scenarios/vm/01_cpu_high_vm.sh` (`stress-ng`), tiến trình cập nhật ngầm Ubuntu (`unattended-upgrades`, `dpkg`) trên VM 1 vCPU, hoặc tiến trình ứng dụng bị treo.
 - **Dấu hiệu nhận biết:** Alertmanager báo `HighCpuUsage`; biểu đồ **CPU sử dụng (%)** trên Grafana vượt ngưỡng và cao hơn hẳn mức baseline nền (~3.5–3.8%). 
   - Lưu ý: luật dùng cửa sổ 1m còn biểu đồ Grafana dùng 5m, nên cảnh báo có thể kích hoạt sớm hơn khi đường đồ thị chạm đỉnh.
 - **Cách kiểm tra xác minh:**
@@ -182,7 +184,7 @@ vagrant ssh vm-app -c "journalctl -u hkdn-api -n 50 --no-pager"
   ```
 - **Thao tác xử lý khôi phục:**
   - **Với `DiskSpaceLow` (ổ thật):** Xác định thư mục/log phình to và nguyên nhân tăng dung lượng rồi mới dọn dẹp (ví dụ dọn log systemd an toàn); không xóa dữ liệu tùy tiện.
-  - **Với `DiskSpaceLowSimulated` (ổ giả lập):** Chạy/kiểm tra bước dọn dẹp của kịch bản `scenarios/vm/02_disk_full_vm.sh` để xóa tệp `/var/lib/prometheus/node-exporter/hkdn_disk.prom`, unmount `/mnt/hkdn-small-disk` và xóa tệp image 200 MB..
+  - **Với `DiskSpaceLowSimulated` (ổ giả lập):** Chạy/kiểm tra bước dọn dẹp của kịch bản `scenarios/vm/02_disk_full_vm.sh` để xóa tệp `/var/lib/prometheus/node-exporter/hkdn_disk.prom`, unmount `/mnt/hkdn-small-disk` và xóa tệp image 200 MB.
 - **Tiêu chí đóng sự cố:** Tỷ lệ dùng `/` hoặc giá trị `hkdn_sim_disk_used_percent` giảm dưới 80%; cảnh báo chuyển `resolved`.
 - **Khả năng cảnh báo giả:** Metric giả lập `hkdn_disk.prom` còn sót lại sau khi kịch bản test bị ngắt giữa chừng, hoặc các filesystem ảo (`squashfs`, `tmpfs`, `loop`) bị đọc nhầm trên biểu đồ.
 
@@ -195,6 +197,7 @@ vagrant ssh vm-app -c "journalctl -u hkdn-api -n 50 --no-pager"
 | Dấu hiệu | Khả năng | Việc cần làm |
 | :--- | :--- | :--- |
 | Chỉ lên `pending`, tự hết trước khi đủ `for:` (ví dụ CPU spike 30 giây) | Tăng tải ngắn hạn, đúng cơ chế giữ cảnh báo | Theo dõi thêm; chỉ cân nhắc chỉnh `for:` nếu lặp lại thường xuyên |
+`HighCpuUsage` tự bật khi không chạy kịch bản tải | Tiến trình cập nhật ngầm (unattended-upgrades, dpkg) trên VM 1 vCPU | Chờ 1–3 phút cho chạy xong (không kill cưỡng bức), có thể tắt timer tự cập nhật trong lab theo Mục 4.3 |
 | Nhiều cảnh báo bật đồng loạt cùng lúc | Sự cố chung (mạng host-only, Prometheus, host) hoặc vừa khởi động lại lab | Kiểm tra `up` và `http://localhost:9090/targets` trước khi xử lý từng dịch vụ |
 | Metric có tiền tố `hkdn_sim_` | Do chạy kịch bản disk giả lập | Đối chiếu `scenarios/results/events.log` và dọn theo kịch bản |
 | Cảnh báo lặp, dao động bật/tắt quanh ngưỡng | Ngưỡng đặt quá sát mức baseline thường ngày | Đo lại baseline, đề xuất chỉnh ngưỡng hoặc `for:` |
