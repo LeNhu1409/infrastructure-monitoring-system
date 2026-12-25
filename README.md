@@ -12,7 +12,7 @@ Prototype quan sát (observability) trong môi trường lab kiểm soát: thu t
 
 ## Môi trường lab
 
-Hệ thống gồm 2 vùng triển khai:
+Hệ thống gồm 2 vùng triển khai chính (kèm 1 nhánh thử nghiệm Cloud độc lập trên AWS EC2):
 
 1. **Đối tượng giám sát chính (VirtualBox + Vagrant):** 3 VM Ubuntu 22.04 (mỗi VM 1 vCPU, 1 GB RAM) trên mạng host-only `192.168.56.0/24`:
    - `vm-web` (`192.168.56.11`): Nginx (`:80`), Node Exporter (`:9100`).
@@ -28,7 +28,7 @@ Hệ thống gồm 2 vùng triển khai:
 | :--- | :--- | :---: | :--- | :--- |
 | Docker Compose | `hkdn-grafana` | `3000` | Host (`localhost:3000`) | Giao diện Dashboard & lịch sử cảnh báo |
 | Docker Compose | `hkdn-cadvisor` | `8080` | Host (`localhost:8080`) | Metric tài nguyên container (phụ trợ) |
-| Docker Compose | `hkdn-demo-web` | `8081` → `80` | Host (`localhost:8081`) | Dịch vụ Nginx mẫu trong Docker (phụ trợ) |
+| Docker Compose | `hkdn-demo-web` | `8081` -> `80` | Host (`localhost:8081`) | Dịch vụ Nginx mẫu trong Docker (phụ trợ) |
 | Docker Compose | `hkdn-prometheus` | `9090` | Host (`localhost:9090`) | Thu thập metric, truy vấn PromQL, đánh giá luật |
 | Docker Compose | `hkdn-alertmanager` | `9093` | Host (`localhost:9093`) | Gom nhóm, ức chế (`inhibit`), tạm ẩn cảnh báo |
 | Docker Compose | `hkdn-node-exporter` | `9100` | Nội bộ Docker | Metric môi trường Docker Desktop (`lab-host-1`, phụ trợ) |
@@ -125,13 +125,13 @@ Chờ khoảng 1–2 phút để các exporter có số liệu, sau đó kiểm 
 ├── .env.example             # Mẫu biến môi trường (copy sang .env khi chạy)
 ├── .github/workflows/       # Quy trình CI kiểm tra cú pháp cấu hình (promtool)
 ├── config/                  # prometheus.yml, alert.rules.yml, alertmanager.yml, blackbox.yml, alertmanager.telegram.example.yml
+├── cloud/                   # Cấu hình Prometheus (4 luật) và workload HTTP cho nhánh thử nghiệm AWS EC2
 ├── vagrant/                 # Vagrantfile và provision/ (common.sh, web.sh, db.sh, app.sh) cho 3 VM
 ├── grafana/provisioning/    # Tự động nạp datasource (Prometheus) và thư mục dashboard HKDN N4.7
 ├── dashboards/              # Tệp JSON dashboard export từ Grafana (host-service-overview.json)
 ├── scenarios/               # Kịch bản mô phỏng lỗi (Docker & vm/), textfile/, results.md và results/events.log
 ├── tools/                   # Script đo baseline (Baseline/baseline.py) và đánh giá NAB (nab_threshold_eval.py)
 ├── docs/                    # Kiến trúc, yêu cầu, baseline, môi trường VM, runbook, tích hợp, demo
-└── reports/                 # Báo cáo tuần/tháng (nếu lưu trên repo)
 ```
 
 ### Tài liệu chính trong `docs/`
