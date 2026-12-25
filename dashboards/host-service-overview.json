@@ -7,7 +7,7 @@
   ],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 2,
+  "version": 3,
   "refresh": "30s",
   "time": {
     "from": "now-6h",
@@ -54,8 +54,8 @@
           "type": "prometheus",
           "uid": "prometheus"
         },
-        "definition": "label_values(probe_success{job=\"blackbox-http\"}, service)",
-        "description": "Lọc trạng thái dịch vụ HTTP.",
+        "definition": "label_values(probe_success{job=~\"blackbox-(http|tcp)\"}, service)",
+        "description": "Lọc trạng thái và cảnh báo của dịch vụ (HTTP, TCP).",
         "hide": 0,
         "includeAll": true,
         "allValue": ".*",
@@ -63,7 +63,7 @@
         "name": "service",
         "options": [],
         "query": {
-          "query": "label_values(probe_success{job=\"blackbox-http\"}, service)",
+          "query": "label_values(probe_success{job=~\"blackbox-(http|tcp)\"}, service)",
           "refId": "StandardVariableQuery"
         },
         "refresh": 1,
@@ -161,13 +161,13 @@
       "gridPos": {
         "x": 0,
         "y": 1,
-        "w": 6,
+        "w": 16,
         "h": 4
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "probe_success{job=\"blackbox-http\", service=~\"$service\"}",
+          "expr": "probe_success{job=~\"blackbox-(http|tcp)\", service=~\"$service\"}",
           "legendFormat": "{{service}}"
         }
       ],
@@ -215,7 +215,74 @@
           ]
         }
       },
-      "description": "Kết quả kiểm tra HTTP qua Blackbox Exporter. Có thể lọc theo biến Dịch vụ."
+      "description": "Kết quả kiểm tra HTTP và TCP qua Blackbox Exporter. Có thể lọc theo biến Dịch vụ."
+    },
+    {
+      "id": 13,
+      "type": "stat",
+      "title": "Trạng thái hệ thống giám sát",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 1,
+        "w": 8,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=~\"prometheus|alertmanager|grafana\"}",
+          "legendFormat": "{{job}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "UP",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "description": "Trạng thái scrape của Prometheus, Alertmanager và Grafana. Hiện No data nếu Prometheus chưa có các job này."
     },
     {
       "id": 2,
@@ -226,9 +293,9 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 6,
-        "y": 1,
-        "w": 6,
+        "x": 0,
+        "y": 5,
+        "w": 8,
         "h": 4
       },
       "targets": [
@@ -264,15 +331,15 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 12,
-        "y": 1,
-        "w": 6,
+        "x": 8,
+        "y": 5,
+        "w": 8,
         "h": 4
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "count(ALERTS{alertstate=\"firing\", instance=~\"$instance\"}) or vector(0)"
+          "expr": "count(ALERTS{alertstate=\"firing\", service=\"\", instance=~\"$instance\"} or ALERTS{alertstate=\"firing\", service!=\"\", service=~\"$service\"}) or vector(0)"
         }
       ],
       "fieldConfig": {
@@ -302,7 +369,7 @@
           ]
         }
       },
-      "description": "Số alert hiện đang firing. Hiển thị 0 khi không có alert firing."
+      "description": "Số alert hiện đang firing. Hiển thị 0 khi không có alert firing. Cảnh báo có nhãn service lọc theo Dịch vụ, cảnh báo còn lại lọc theo Máy chủ."
     },
     {
       "id": 4,
@@ -313,9 +380,9 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 18,
-        "y": 1,
-        "w": 6,
+        "x": 16,
+        "y": 5,
+        "w": 8,
         "h": 4
       },
       "targets": [
@@ -348,7 +415,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 5
+        "y": 9
       },
       "panels": []
     },
@@ -362,7 +429,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 6,
+        "y": 10,
         "w": 12,
         "h": 8
       },
@@ -392,7 +459,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 6,
+        "y": 10,
         "w": 12,
         "h": 8
       },
@@ -422,7 +489,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 14,
+        "y": 18,
         "w": 12,
         "h": 8
       },
@@ -458,7 +525,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 14,
+        "y": 18,
         "w": 12,
         "h": 8
       },
@@ -490,7 +557,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 22
+        "y": 26
       },
       "panels": []
     },
@@ -504,7 +571,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 23,
+        "y": 27,
         "w": 12,
         "h": 8
       },
@@ -534,7 +601,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 23,
+        "y": 27,
         "w": 12,
         "h": 8
       },
@@ -563,7 +630,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 31
+        "y": 35
       },
       "panels": []
     },
@@ -577,14 +644,14 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 32,
+        "y": 36,
         "w": 12,
         "h": 8
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "ALERTS{alertstate=\"firing\", instance=~\"$instance\"}",
+          "expr": "ALERTS{alertstate=\"firing\", service=\"\", instance=~\"$instance\"} or ALERTS{alertstate=\"firing\", service!=\"\", service=~\"$service\"}",
           "legendFormat": "{{alertname}} - {{instance}}"
         }
       ],
@@ -595,7 +662,7 @@
         },
         "overrides": []
       },
-      "description": "Hiển thị các khoảng firing còn lưu trong Prometheus cho phạm vi thời gian đã chọn. ALERTS{alertstate=\"firing\"} không lưu đầy đủ vòng đời pending/firing/resolved; biểu đồ có thể rỗng khi không có firing trong khoảng xem."
+      "description": "Hiển thị các khoảng firing còn lưu trong Prometheus cho phạm vi thời gian đã chọn. ALERTS{alertstate=\"firing\"} không lưu đầy đủ vòng đời pending/firing/resolved; biểu đồ có thể rỗng khi không có firing trong khoảng xem. Cảnh báo có nhãn service lọc theo Dịch vụ, cảnh báo còn lại lọc theo Máy chủ."
     },
     {
       "id": 12,
@@ -607,14 +674,14 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 32,
+        "y": 36,
         "w": 12,
         "h": 8
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "ALERTS{alertstate=\"firing\", instance=~\"$instance\"}",
+          "expr": "ALERTS{alertstate=\"firing\", service=\"\", instance=~\"$instance\"} or ALERTS{alertstate=\"firing\", service!=\"\", service=~\"$service\"}",
           "instant": true,
           "format": "table"
         }
@@ -623,7 +690,7 @@
         "defaults": {},
         "overrides": []
       },
-      "description": "Danh sách alert đang firing ngay lúc này; bảng rỗng là bình thường khi không có alert firing."
+      "description": "Danh sách alert đang firing ngay lúc này; bảng rỗng là bình thường khi không có alert firing. Cảnh báo có nhãn service lọc theo Dịch vụ, cảnh báo còn lại lọc theo Máy chủ."
     }
   ],
   "editable": true,
