@@ -118,6 +118,8 @@ Chờ khoảng 1–2 phút để các exporter có số liệu, sau đó kiểm 
 - **Lỗi ảo hóa khi chạy `vagrant up` trên Windows:** Kiểm tra xung đột giữa VirtualBox với Hyper-V/WSL2 theo ghi chú trong `docs/vm-environment.md`.
 - **Cảnh báo `HighCpuUsage` tự bật khi chưa chạy tải:** Có thể do tiến trình cập nhật ngầm của Ubuntu (`unattended-upgrades`, `dpkg`) chạy trên VM 1 vCPU; xem hướng dẫn xử lý tại Mục 5 của `docs/runbook.md`.
 
+## Triển khai thử nghiệm Cloud (AWS EC2)
+
 ## Cấu trúc thư mục
 
 ```text
