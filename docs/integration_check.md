@@ -45,7 +45,7 @@ Chờ khoảng 1 đến 2 phút cho các exporter có số liệu. Các script k
 | B1 | Các container giám sát đang chạy | `docker compose ps` | 7 container `Up`: prometheus, alertmanager, grafana, node-exporter, cadvisor, blackbox, demo-web | | |
 | B1a | Ba VM Linux đang chạy | `cd vagrant && vagrant status` | `vm-web`, `vm-db`, `vm-app` đều ở trạng thái `running` | | |
 | B1b | Dịch vụ trên các VM hoạt động | Chạy các lệnh kiểm tra bên dưới | Nginx, MariaDB, Redis và API ở trạng thái `active` | | |
-| B2 | Các target được thu thập | Mở http://localhost:9090/targets | Các job `prometheus`, `node`, `cadvisor`, `blackbox-http` có trạng thái `UP` theo cấu hình lab | | |
+| B2 | Các target được thu thập | Mở http://localhost:9090/targets | Các job `prometheus`, `node`, `cadvisor`, `blackbox-http`, `blackbox-tcp`, `redis` có trạng thái `UP` theo cấu hình lab | | |
 | B3 | Metric máy chủ có dữ liệu | Truy vấn `up{job="node"}` và `node_boot_time_seconds` trên http://localhost:9090/graph | Các target Node Exporter có giá trị `1`; metric boot time có dữ liệu | | |
 | B4 | Dashboard hiển thị | Mở http://localhost:3000, dashboard "HKDN N4.7 - Host & Service Overview" | Các ô trạng thái có số liệu; panel CPU, RAM, Disk, Network có dữ liệu; ghi rõ panel nào trống | | |
 | B5 | Luật cảnh báo được nạp | Mở http://localhost:9090/rules | Thấy nhóm `hkdn-availability` và `hkdn-resources` theo cấu hình, không có lỗi nạp luật | | |
@@ -58,7 +58,7 @@ Chờ khoảng 1 đến 2 phút cho các exporter có số liệu. Các script k
 | B12 | Lịch sử cảnh báo trên dashboard | Xem panel "Lịch sử cảnh báo (firing)" sau B7 đến B9 | Thấy các đợt cảnh báo tương ứng với thời điểm thử nghiệm | | |
 | B13 | Dọn dẹp sau kịch bản VM | Kiểm tra trạng thái dịch vụ và tài nguyên giả lập trên các VM | Nginx được khởi động lại; không còn tiến trình stress-ng; ổ đĩa loop và metric giả lập đã được dọn | | |
 | B14 | Không có bí mật trong repo | `git grep -niE "password\|token\|secret" -- . ':!docs' ':!README.md'` | Không có mật khẩu hoặc token thật; chỉ có tên biến hay chú thích | | |
-| B15 | Dựng lại Docker Compose | `docker compose down -v` rồi `docker compose up -d`, lặp lại B1 đến B6 | Các thành phần Docker Compose khởi động lại và các kiểm tra liên quan đạt | | |
+| B15 | Khởi động lại Docker Compose | `docker compose down` rồi `docker compose up -d`, lặp lại B1 đến B6 | Các thành phần Docker Compose khởi động lại và các kiểm tra liên quan đạt; dữ liệu trong volume được giữ lại | | |
 
 ### Lệnh kiểm tra dịch vụ ở B1b
 

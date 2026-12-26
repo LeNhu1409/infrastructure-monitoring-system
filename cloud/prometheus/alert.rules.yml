@@ -1,0 +1,44 @@
+﻿groups:
+  - name: cloud-availability
+    rules:
+      - alert: NodeExporterDown
+        expr: up{job="node"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          environment: cloud
+        annotations:
+          summary: "Node Exporter is unavailable"
+          description: "Prometheus cannot scrape Node Exporter on {{ $labels.instance }}."
+
+  - name: cloud-resources
+    rules:
+      - alert: HighCpuUsage
+        expr: 100 * (1 - avg by(instance) (rate(node_cpu_seconds_total{job="node",mode="idle"}[5m]))) > 70
+        for: 5m
+        labels:
+          severity: warning
+          environment: cloud
+        annotations:
+          summary: "High CPU usage"
+          description: "CPU usage is above 70% for 5 minutes."
+
+      - alert: HighMemoryUsage
+        expr: 100 * (1 - node_memory_MemAvailable_bytes{job="node"} / node_memory_MemTotal_bytes{job="node"}) > 80
+        for: 5m
+        labels:
+          severity: warning
+          environment: cloud
+        annotations:
+          summary: "High memory usage"
+          description: "Memory usage is above 80% for 5 minutes."
+
+      - alert: DiskSpaceLow
+        expr: 100 * (1 - node_filesystem_avail_bytes{job="node",mountpoint="/",fstype!="rootfs"} / node_filesystem_size_bytes{job="node",mountpoint="/",fstype!="rootfs"}) > 80
+        for: 5m
+        labels:
+          severity: warning
+          environment: cloud
+        annotations:
+          summary: "Low root disk space"
+          description: "Root filesystem usage is above 80% for 5 minutes."

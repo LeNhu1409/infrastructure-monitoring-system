@@ -48,10 +48,10 @@ Các vai trò trên là giả định của nhóm, chờ mentor xác nhận.
 |---|---|---|---|---|
 | FR-01 | Thu thập CPU, RAM, disk, network, uptime của máy chủ | Đề tài, phạm vi | Node Exporter | Đã có, baseline gần nhất khoảng 18 giờ; chưa đủ 24 giờ |
 | FR-02 | Thu thập metric theo container | Đề tài, mục tiêu 1 | cAdvisor | Một phần: cAdvisor phục vụ metric container trên Docker Desktop; dữ liệu container còn hạn chế, 3 VM Linux là đối tượng giám sát chính |
-| FR-03 | Kiểm tra tình trạng endpoint của dịch vụ | Đề tài, phạm vi | Blackbox Exporter | Đã có (HTTP); kiểm tra TCP là hướng mở rộng |
+| FR-03 | Kiểm tra tình trạng endpoint HTTP và TCP của dịch vụ | Đề tài, phạm vi | Blackbox Exporter | Đã có: HTTP cho Nginx/API, TCP cho Redis/MariaDB |
 | FR-04 | Lưu chuỗi thời gian và truy vấn lịch sử | Đề tài, tiêu chí nghiệm thu 1 | Prometheus (lưu 15 ngày) | Đã có |
 | FR-05 | Dashboard theo host/service | Đề tài, phạm vi | Grafana, `dashboards/host-service-overview.json` | Một phần: 1 dashboard 12 panel, chưa có biến chọn host/service |
-| FR-06 | Luật cảnh báo theo ngưỡng hai mức warning/critical, có thời gian giữ `for:` | Đề tài, mục tiêu 2 | `config/alert.rules.yml` | Một phần: luật `ServiceDown`, `NodeExporterDown` đã bật; luật CPU/RAM/disk đang dùng ngưỡng đề xuất, chờ mentor thống nhất |
+| FR-06 | Luật cảnh báo theo ngưỡng hai mức warning/critical, có thời gian giữ `for:` | Đề tài, mục tiêu 2 | `config/alert.rules.yml` | Một phần: luật ServiceDown, NodeExporterDown đã bật; luật CPU/RAM/disk đang sử dụng các ngưỡng do nhóm nghiên cứu và đề xuất, tiếp tục được đánh giá qua thực nghiệm. |
 | FR-07 | Gom nhóm và giảm nhiễu cảnh báo | Đề tài (Alertmanager nếu phù hợp) | `config/alertmanager.yml` | Đã có |
 | FR-08 | Xem lịch sử cảnh báo | Đề tài, phạm vi | Panel dùng metric `ALERTS` | Đã có |
 | FR-09 | Mô phỏng CPU cao, disk đầy giả lập, service down và CPU spike ngắn; đo thời gian phát hiện | Đề tài, mục tiêu 3 | `scenarios/` | Một phần: có script và kết quả thử nghiệm; cần hoàn thiện minh chứng và bổ sung số lần chạy |
