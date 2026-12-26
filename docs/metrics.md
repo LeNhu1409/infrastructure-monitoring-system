@@ -718,3 +718,45 @@ node_load1{
 
 - Các Metric được truy vấn bằng PromQL trên Prometheus và ghi nhận giá trị thực tế tại thời điểm kiểm tra. Hệ thống sử dụng Node Exporter để thu thập thông tin tài nguyên máy chủ, cAdvisor để giám sát container, Blackbox Exporter để kiểm tra khả năng truy cập của các Endpoint thông qua giao thức HTTP và TCP, và Redis Exporter để thu thập thông tin hoạt động của Redis.
 - Dữ liệu thu thập được có thể sử dụng để xây dựng Dashboard, thiết lập ngưỡng cảnh báo và phân tích tình trạng hoạt động của hệ thống.
+
+## 10. KẾT QUẢ PHÂN TÍCH CHẤT LƯỢNG METRIC
+
+### 10.1. Phạm vi đánh giá
+
+Tiến hành phân tích chất lượng 25 Metric được thu thập từ 4 Exporter trong mô hình Lab, dựa trên các tiêu chí:
+
+- Khả năng thu thập và sự tồn tại của dữ liệu trên Prometheus.
+- Ý nghĩa, đơn vị đo và đặc điểm dữ liệu của Metric; đối chiếu loại dữ liệu Gauge/Counter thông qua metadata và đặc điểm hoạt động của Metric khi có đủ thông tin.
+- Các Label xác định host, instance, job và đối tượng giám sát.
+- Tính hợp lý của giá trị Metric tại thời điểm kiểm tra.
+- Các trường hợp dữ liệu bằng 0, thiếu dữ liệu hoặc biến động giữa các lần ghi nhận.
+
+### 10.2. Kết quả đánh giá
+
+Kết quả kiểm tra runtime cho thấy 25 Metric thuộc 4 Exporter đều đã được kiểm tra theo phạm vi cấu hình:
+
+|      Exporter     | Số Metric|      Kết quả                  |
+|       ---         |    ---   |       ---                     |
+| Node Exporter     |    8     |   Đã kiểm tra trên 4 host     |
+| cAdvisor          |    6     |   Đã kiểm tra trên lab-host-1 |
+| Blackbox Exporter |    3     |   Đã kiểm tra trên 5 endpoint |
+| Redis Exporter    |    8     |   Đã kiểm tra trên vm-db      |
+| **Tổng cộng**     | **25**   | **Hoàn thành kiểm tra**       |
+
+- Qua quá trình kiểm tra, các Metric có dữ liệu đều cho giá trị phù hợp với ý nghĩa và phạm vi thu thập tại thời điểm đánh giá. Các Label giúp xác định đối tượng giám sát. Những giá trị bằng 0 được phân biệt với trường hợp không có dữ liệu để tránh đánh giá sai chất lượng Metric.
+
+### 10.3. Các điểm cần lưu ý
+
+- Metric `node_procs_running` chưa trả về dữ liệu trên ba VM tại thời điểm kiểm tra.
+- cAdvisor hiện chỉ thu thập dữ liệu trong phạm vi được cấu hình trên `lab-host-1`.
+- Blackbox Exporter ghi nhận 5 endpoint hoạt động thành công tại thời điểm kiểm tra; kết quả không khẳng định các endpoint luôn hoạt động ổn định.
+- Dung lượng ổ C của `lab-host-1` có tỷ lệ sử dụng tương đối cao, cần tiếp tục theo dõi.
+- Giá trị Metric có thể thay đổi theo trạng thái hoạt động và thời điểm lấy mẫu của hệ thống.
+- Việc xác minh metadata về loại dữ liệu Gauge/Counter chưa được thực hiện đầy đủ cho toàn bộ 25 Metric.
+
+### 10.4. Kết luận
+- Qua quá trình kiểm tra và phân tích, 25 Metric thuộc 4 Exporter đã được đánh giá về khả năng thu thập dữ liệu, phạm vi giám sát, Label và tính hợp lý của giá trị tại thời điểm kiểm tra.
+
+- Nhìn chung, hệ thống đáp ứng yêu cầu thu thập các Metric đã xác định trong phạm vi mô hình Lab thử nghiệm. Một số hạn chế về dữ liệu và phạm vi giám sát đã được ghi nhận để tiếp tục theo dõi và hoàn thiện.
+
+- Kết quả phân tích chất lượng Metric là cơ sở cho các công việc tiếp theo của dự án, bao gồm đánh giá Baseline và xây dựng ngưỡng cảnh báo.
