@@ -26,3 +26,19 @@ Safety is enforced:
 
 Status: **implemented but not tested** in this environment. Docker Desktop is not
 running, so no live benchmark target or measured result is available.
+
+When using `scripts/run_all_experiments.sh`, set an overall limit such as:
+
+```bash
+OVERALL_EXECUTION_TIMEOUT_SECONDS=600 bash scripts/run_all_experiments.sh
+```
+
+Manual stop:
+
+- Press `Ctrl+C` or send `SIGTERM` to the runner process to terminate the active
+  command.
+- The runner never executes `docker compose down`, volume removal, container
+  removal, or service stop.
+- To stop any service that started because of the runner, inspect
+  `results/experiment_manifest.json` and stop only the listed
+  `newly_started_services` with `docker compose stop <service-name>`.
