@@ -85,6 +85,14 @@ class CapacityIntelligenceTests(unittest.TestCase):
         self.assertEqual(issues["missing_sample_count"], 3)
         self.assertEqual(issues["irregular_interval_count"], 2)
 
+    def test_validation_rejects_unrepresentable_timestamp(self):
+        points, _interval, issues, quality_ok = CAPACITY.validate_samples(
+            [(1e100, "1")], 60
+        )
+        self.assertFalse(quality_ok)
+        self.assertEqual(points, [])
+        self.assertEqual(issues["invalid_timestamp_count"], 1)
+
     def test_forecast_uses_real_timestamps_and_threshold_time(self):
         start = 1_700_000_000
         samples = [(start + index * 60, str(10 + 2 * index)) for index in range(10)]

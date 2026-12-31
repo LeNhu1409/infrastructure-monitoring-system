@@ -46,15 +46,24 @@ METRICS = {
 
 def parse_timestamp(value):
     if isinstance(value, (int, float)):
-        if not math.isfinite(float(value)):
+        numeric = float(value)
+        if not math.isfinite(numeric):
             raise ValueError("timestamp is not finite")
-        return float(value)
+        try:
+            datetime.fromtimestamp(numeric, timezone.utc)
+        except (OverflowError, OSError, ValueError) as exc:
+            raise ValueError("timestamp is outside the supported range") from exc
+        return numeric
     if not isinstance(value, str) or not value.strip():
         raise ValueError("timestamp is missing")
     text = value.strip()
     try:
         numeric = float(text)
         if math.isfinite(numeric):
+            try:
+                datetime.fromtimestamp(numeric, timezone.utc)
+            except (OverflowError, OSError, ValueError) as exc:
+                raise ValueError("timestamp is outside the supported range") from exc
             return numeric
         raise ValueError("timestamp is not finite")
     except ValueError:
@@ -384,7 +393,7 @@ def build_report(args):
                 ))
             metric_report["query_url"] = query_url
             report["metrics"][metric_name] = metric_report
-        except Exception as exc:
+        except (RuntimeError, ValueError, KeyError, TypeError, OSError) as exc:
             report["metrics"][metric_name] = {"status": "failed", "error": str(exc)}
             report["failures"].append({"metric": metric_name, "error": str(exc)})
     return report
