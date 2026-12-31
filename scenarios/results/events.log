@@ -117,3 +117,17 @@
 2026-12-19T18:13:46Z RECOVER scenario=cpu_high vm=vm-web
 2026-12-19T18:14:00Z RESOLVED alert=HighCpuUsage resolve_time=14s
 2026-12-19T18:14:00Z DONE scenario=cpu_high vm=vm-web
+2026-12-23T15:17:47Z INJECT scenario=cpu_high vm=vm-web duration=300s
+2026-12-23T15:20:44Z DETECTED alert=HighCpuUsage detection_time=177s
+2026-12-23T15:22:52Z RECOVER scenario=cpu_high vm=vm-web
+2026-12-23T15:23:30Z RESOLVED alert=HighCpuUsage resolve_time=38s
+2026-12-23T15:23:30Z DONE scenario=cpu_high vm=vm-web
+2026-12-29T19:56:20Z INJECT scenario=cpu_high vm=vm-web duration=300s
+2026-12-29T19:59:13Z DETECTED alert=HighCpuUsage detection_time=173s
+2026-12-29T20:02:50Z INJECT scenario=disk_full vm=vm-db mountpoint=/mnt/hkdn-small-disk duration=420s
+2026-12-29T20:04:12Z DETECTED alert=DiskSpaceLowSimulated detection_time=82s
+2026-12-29T20:11:46Z INJECT scenario=disk_full vm=vm-db mountpoint=/mnt/hkdn-small-disk duration=420s
+2026-12-29T20:13:13Z DETECTED alert=DiskSpaceLowSimulated detection_time=87s
+2026-12-29T20:18:51Z RECOVER scenario=disk_full vm=vm-db
+2026-12-29T20:19:27Z RESOLVED alert=DiskSpaceLowSimulated resolve_time=36s
+2026-12-29T20:19:27Z DONE scenario=disk_full vm=vm-db
