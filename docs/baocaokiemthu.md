@@ -1,105 +1,65 @@
-BÁO CÁO KIỂM THỬ HỆ THỐNG CẢNH BÁO PROMETHUES
+# Báo cáo kiểm thử hệ thống giám sát
 
-I.TỔNG QUAN VÀ MÔI TRƯỜNG KIỂM THỬ
- Mục tiêu: Kiểm tra độ tin cậy. Thời gian phản hồi và khả năng phát hiện sự cố của hệ thống cảnh báo promethues đối với các kịch bản lỗi thực tế và cảnh báo giả
-- Thời gian thực hiện: 11/11/2026 - 13/11/2026
-Môi trường hệ thống:
-- Hệ điều hành Server:  [Windows Server / ubuntu Linux]
-- Địa chỉ IP server: 172.31.160.1
-- Phiên bản Promethues: [v2.x.x]
-- Công cụ giám sát phụ trợ: windows exporter / node exporter
-- Công cụ tạo tải / Gỉa lập: stress-ng, fallocate, systemclt
+## I. Trạng thái bằng chứng
 
-II.KẾT QUẢ THỰC HIỆN CÁC KỊCH BẢN KIỂM THỬ
-- Kịch bản 1: CPU cao (HighCPU)
-1.Mô tả kịch bản
-- Mục đích: Đẩy tải CPU vượt ngưỡng cấu hình trong tệp alert_rules.yml (làm cho CPU > 80%) để kích hoạt HighCPU (INACTIVE --> FIRING)
-- Phương pháp thực hiện: Sử dụng công cụ stress-ng với câu lệnh
-Stress-ng--cpu 0 --timeout 3m
-Sau đó nhập lệnh: 
-100 * (1 - avg by(instance) (rate(windows_cpu_time_seconds_total{mode="idle"}[2m])))
-Vào query của promethues để ép CPU vượt ngưỡng 80% để test
-Dọn dẹp sau khi kiểm thử xong bằng lệnh: Get-Job | Stop-Job; Get-Job | Remove-Job
-2.Kết quả các lần chạy ( chạy 3 lần) 
+Tài liệu này không khẳng định một số đo là thực tế trừ khi có timestamp,
+nguồn metric/cấu hình, và kết quả có thể truy xuất lại.
 
-Lần chạy	Thời điểm bắt đầu tạo tải	Thời điểm chuyển sang FIRING	Thời gian phát hiện lỗi	Trạng thái
-Lần 1	14:00:00	14:01:30	1m30s	đạt
-Lần 2	14:18:00	14:19:30	1m30s	đạt
-Lần 3	14:21:00	14:21:30	1m30s	đạt
+**Trạng thái hiện tại:** không có kết quả chạy trực tiếp trong phiên này vì
+Docker Desktop không chạy được daemon và Prometheus không trả lời tại
+`localhost:9090`. Cả Docker Compose, Vagrant/VM và Telegram chưa được xác nhận
+đã hoạt động. Vì vậy, các thời gian phát hiện và thời gian khôi phục cũ không
+còn được coi là số liệu đã kiểm chứng.
 
-3.Hình ảnh minh chứng
+Các dữ liệu cũ trong tài liệu trước đây đã bị loại bỏ vì chứa timestamp/thời
+lượng không nhất quán hoặc chưa gắn kịch bản, run ID và log có thể truy xuất.
 
+## II. Phạm vi
 
+- Prometheus, Alertmanager, Grafana và exporter trên Docker Compose.
+- Node, Redis, cAdvisor và probe Nginx/API.
+- CPU, RAM, disk và network.
+- Ba kịch bản lỗi: CPU cao, disk mô phỏng, service down.
+- Benchmark local HTTP: step, stress và spike.
+- Capacity forecast, CloudWatch, SLO và health assessment.
 
-4. Nhận xét
-- Cảnh báo HighCPU chuyển từ trạng thái INACTIVE --> PENDING --> FIRING đúng theo thời gian cấu hình for theo nguyên tắc
+## III. Kịch bản chưa được đo lại
 
- Kịch bản 2: ổ đĩa đầy giả lập (HightDiskUsage)
-1.Mô tả kịch bản: 
- - Mục đích: Tạo tệp tin dung lượng lớn để làm tăng tỷ lệ sử dụng nhân vùng ổ đĩa vượt ngưỡng cảnh báo (ex : Disk > 90%)
- - Phương pháp thực hiện : Sử dụng lệnh fallocate tạo file dung lượng lớn:
-  Fallocate -1 10G /tmp/full disk test.img
- - Dọn dẹp sau khi kiểm thử xong bằng lệnh: rm /tmp/full_disk_test.img
-2.Kết quả các lần chạy ( Chạy 3 lần)
+| Kịch bản | Timestamp injection | Timestamp firing | Detection latency | Trạng thái |
+|---|---|---|---|---|
+| CPU cao | Chưa có bằng chứng | Chưa có bằng chứng | Chưa đo | Not tested |
+| Disk mô phỏng | Chưa có bằng chứng | Chưa có bằng chứng | Chưa đo | Not tested |
+| Service down | Chưa có bằng chứng | Chưa có bằng chứng | Chưa đo | Not tested |
+| Telegram delivery | Chưa có bằng chứng | Chưa có bằng chứng | Chưa đo | Not tested |
 
+Để thay thế bảng trên bằng số đo thực, dùng:
 
-Lần chạy	Thời điểm tạo ra file dung lượng	Thời điểm chuyển sang FIRING	Thời gian phát hiện lỗi	 Trạng thái
-Lần 1	00:03:00	00:03:38	38s	Đạt
-Lần 2	00:05:00	00:05:38	38s	Đạt
-Lần 3	00:07:00	00:03:38	38s	Đạt
+```bash
+python tools/prometheus_readiness.py --prom http://localhost:9090
+python tools/benchmark_engine.py --url http://127.0.0.1:8081/ --profile step --duration 30
+python tools/measure_alert_latency.py --alertname ServiceDown --failure-injected-at <UTC_TIMESTAMP>
+```
 
-3.Ảnh minh chứng
+## IV. Benchmark
 
-4. Nhận xét 
- - Cảnh báo HighDiskUsage phản hồi chính xác khi tỷ lệ sử dụng dung lượng đĩa vượt quá ngưỡng giới hạn
+Bảng benchmark chưa có dữ liệu live. Khi chạy, kết quả JSON/CSV phải ghi:
+run ID, profile, timestamp, concurrency, throughput, average/P50/P95/P99,
+error rate, CPU/RAM, recovery time. Không được ghi synthetic data là kết quả.
 
-Kịch bản 3: Service Down (WindowsExporterDown)
-1.Mô tả kịch bản:
-- Mục đích: Dừng dịch vụ exporter (windows_exporter hoặc node_exporter) để giả lập lỗi dịch vụ bị chết hoặc mất kết nối tới tiến trình thu thập metric (windows_exporter).
-- Phương pháp thực hiện: Tắt dịch vụ tương ứng bằng câu lệnh :
-(Sudo systemctl stop node_exporter)
+## V. Capacity
 
-2.Kết quả cho các lần chạy (Chạy 3 lần)
+Forecast chỉ được tính khi có ít nhất 10 mẫu hợp lệ. Khi thiếu dữ liệu, công cụ
+phải ghi chính xác `insufficient data`. MAE và RMSE là held-out metric; không
+tính MAE/RMSE nếu không có held-out observations.
 
-Lần chạy	Thời điểm tạo ra file dung lượng	Thời điểm chuyển sang FIRING	Thời gian phát hiện lỗi	 Trạng thái
-Lần 1	00:10:00	00:11:06	1m6s	Đạt
-Lần 2	00:13:00	00:14:06	1m6s	Đạt
-Lần 3	00:17:00	00:17:06	1m6s	Đạt
- 
-3.Hình ảnh minh chứng
+## VI. Telegram
 
-4.Nhận xét
-- Hệ thống phát hiện ngay khi up==0 và phát cảnh báo trên 1 phút
+Delivery không được đánh dấu thành công nếu chỉ nhận được HTTP 200 từ
+Alertmanager. Chỉ Telegram response JSON có `ok: true` mới ghi
+`delivered: true` và notification latency.
 
-Kịch bản 4: Cảnh báo giả (False Alarm Test)
-1.Mô tả kịch bản
-  -Mục đích: Kiểm thử quy tắc cảnh báo thủ công với biểu thức luôn đúng (vector(1) > 0)
-- Phương pháp thực hiện: Sử dụng cấu hình file alert_rules,yml , sau đó reload cấu hình Promethues qua API, kiểm tra chuyển trạng thái báo động và khôi phục. 
+## VII. Kết luận
 
-2.Kết quả cho các lần chạy
-
-Lần chạy	Thời điểm tạo ra file dung lượng	Thời điểm chuyển sang FIRING	Thời gian phát hiện lỗi	 Trạng thái
-Lần 1	16:30:00	16:30:03	1m6s	Đạt
-Lần 2	16:32:03	16:32:06	1m6s	Đạt
-Lần 3	16:35:00	16:35:03	1m6s	Đạt
-
-
-
-
-
-
-
-3.Hình ảnh minh chứng
-
-
-4.Nhận xét
-Tham số for trong file cấu hình quy tắc phát huy hiệu quả tốt, giúp lọc bỏ hoàn toàn các biến động tải ngắn hạn và không gây ra cảnh báo sai/cảnh báo giả.
-
-
- III. KẾT LUẬN VÀ ĐÁNH GIÁ TỔNG QUAN
-
-Độ chính xác: Tất cả 4 kịch bản kiểm thử (với tổng cộng 12 lượt chạy) đều đạt kết quả theo kỳ vọng.
-
-Độ ổn định: Hệ thống Prometheus Alerts bắt lỗi nhất quán giữa các lần chạy thử nghiệm khác nhau.
-
-Khuyến nghị: Cần tiếp tục duy trì khoảng thời gian for thích hợp (từ 1m đến 3m) cho từng loại cảnh báo để cân bằng giữa tốc độ phản hồi và việc hạn chế các cảnh báo nhiễu
+- Không có kết quả đo live nào trong bản báo cáo này.
+- Các module có thể triển khai được phải được phân loại implemented/not tested.
+- Các số đo cũ không còn được sử dụng làm bằng chứng.
