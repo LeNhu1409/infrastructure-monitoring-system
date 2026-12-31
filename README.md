@@ -159,7 +159,24 @@ Chỉ dùng `docker compose down -v` khi chủ động muốn xóa volume dữ l
 - [ ] Bộ kịch bản lỗi và kết quả thử nghiệm (`scenarios/`)
 - [ ] Runbook xử lý cảnh báo và hướng dẫn dựng lại lab (`docs/runbook.md`, `README.md`)
 
-## 11. Giới hạn cần lưu ý
+## 11. Infrastructure Performance & Capacity Intelligence
+
+| Module | Implementation | Live verification |
+|---|---|---|
+| Prometheus data readiness | Implemented | Not tested: Docker daemon unavailable |
+| Local benchmark engine and comparison | Implemented | Not tested: no local monitoring stack |
+| Capacity forecasting and held-out MAE/RMSE | Implemented | Not tested: insufficient live history |
+| Telegram delivery and two latency measurements | Implemented | Not tested: no Telegram credential/access |
+| EC2 CloudWatch read-only collector | Implemented | Not tested: no AWS credential/access |
+| Nginx/API SLO and error budget | Implemented | Not tested: Prometheus unavailable |
+| Evidence-based health assessment | Implemented | Not tested: Prometheus unavailable |
+| Grafana intelligence dashboards | Implemented | Not tested: Grafana unavailable |
+
+The combined runner is `scripts/run_all_experiments.sh`. It deliberately skips
+capacity forecasting and CloudWatch when the required real CSV or AWS variables
+are absent. It never runs benchmarks against EC2.
+
+## 12. Giới hạn cần lưu ý
 
 - Nếu chạy bằng Docker Desktop (Windows/macOS), Node Exporter (lab-host-1) đo máy ảo Linux bên trong Docker chứ không phải máy thật, và cAdvisor dùng nhãn id thay vì name ở các panel container. Các target này chỉ đóng vai trò phụ trợ; đối tượng giám sát chính là 3 VM Linux (vm-web, vm-db, vm-app).
 - Toàn bộ 9 luật cảnh báo trong config/alert.rules.yml (gồm 2 luật sẵn sàng NodeExporterDown, ServiceDown và 7 luật ngưỡng tài nguyên CPU 70%/90%, RAM 80%/90%, Disk root / 80%/90%, Disk giả lập >80%) đã được bật dựa trên kết quả đo baseline 18 giờ (docs/baseline_result.md) để phục vụ kiểm thử prototype. Đây là ngưỡng đề xuất trong phạm vi lab, chưa phải tiêu chuẩn production và đang chờ thống nhất chính thức với UTH cùng mentor VNPT. Luật ServiceDown hiện áp dụng cho HTTP probe (blackbox-http); chi tiết danh mục luật và quy trình xử lý xem tại docs/runbook.md.
