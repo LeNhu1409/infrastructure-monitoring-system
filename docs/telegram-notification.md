@@ -2,6 +2,34 @@
 
 Alertmanager v0.27.0 hỗ trợ sẵn `telegram_configs` (các trường: `bot_token` hoặc `bot_token_file` (chỉ chọn một), `chat_id`, `parse_mode`, `send_resolved`, `message`). File mẫu: `config/alertmanager.telegram.example.yml`.
 
+## Profile tùy chọn và kiểm tra credential
+
+Compose nội suy biến của mọi service trước khi lọc profile, nên không thể đặt
+`${TELEGRAM_CHAT_ID:?...}` theo điều kiện profile. Khi không bật Telegram,
+`docker compose config --quiet` không cần Telegram credential; mật khẩu Grafana
+vẫn cần được cấu hình như bình thường.
+
+Khi bật relay bằng `--profile telegram`, command khởi động kiểm tra `TELEGRAM_CHAT_ID`
+và file token không rỗng trước khi chạy relay. Thiếu một trong hai sẽ in lỗi rõ
+ràng và thoát mã 2; Telegram relay chưa khởi động nên không thể gửi thông báo
+với cấu hình thiếu.
+
+Kiểm tra cấu hình không bật Telegram:
+
+```bash
+docker compose config --quiet
+```
+
+Sau khi đã cấu hình credentials thật, bật relay:
+
+```bash
+docker compose --profile telegram up telegram-relay
+```
+
+`docker compose --profile telegram config --quiet` chỉ kiểm tra cấu hình; Compose
+không kiểm tra credential theo profile tại bước này. Guard được thực thi khi
+container relay khởi chạy.
+
 ## Đo hai độ trễ
 
 1. **Detection latency:** ghi timestamp injection bằng chính kịch bản rồi chạy

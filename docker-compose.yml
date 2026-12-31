@@ -99,7 +99,19 @@ services:
     profiles: ["telegram"]
     image: python:3.13-alpine
     container_name: hkdn-telegram-relay
-    command: ["python", "/app/tools/telegram_relay.py"]
+    command:
+      - sh
+      - -ec
+      - |
+        if [ -z "$$TELEGRAM_CHAT_ID" ]; then
+          echo "TELEGRAM_CHAT_ID is required when profile telegram is enabled" >&2
+          exit 2
+        fi
+        if [ ! -s "$$TELEGRAM_BOT_TOKEN_FILE" ]; then
+          echo "Telegram token file is missing or empty: $$TELEGRAM_BOT_TOKEN_FILE" >&2
+          exit 2
+        fi
+        exec python /app/tools/telegram_relay.py
     working_dir: /app
     volumes:
       - ./tools:/app/tools:ro
@@ -107,7 +119,7 @@ services:
       - ./secrets:/app/secrets:ro
     environment:
       TELEGRAM_BOT_TOKEN_FILE: /app/secrets/telegram_token
-      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:?Set TELEGRAM_CHAT_ID when profile telegram is enabled}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
       TELEGRAM_EVENT_LOG: /app/scenarios/results/telegram_events.jsonl
     ports:
       - "8085:8085"
