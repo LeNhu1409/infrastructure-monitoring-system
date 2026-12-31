@@ -20,8 +20,7 @@ lượng không nhất quán hoặc chưa gắn kịch bản, run ID và log có
 - Node, Redis, cAdvisor và probe Nginx/API.
 - CPU, RAM, disk và network.
 - Ba kịch bản lỗi: CPU cao, disk mô phỏng, service down.
-- Benchmark local HTTP: step, stress và spike.
-- Capacity forecast, CloudWatch, SLO và health assessment.
+- CloudWatch EC2.
 
 ## III. Kịch bản chưa được đo lại
 
@@ -36,23 +35,10 @@ lượng không nhất quán hoặc chưa gắn kịch bản, run ID và log có
 
 ```bash
 python tools/prometheus_readiness.py --prom http://localhost:9090
-python tools/benchmark_engine.py --url http://127.0.0.1:8081/ --profile step --duration 30
 python tools/measure_alert_latency.py --alertname ServiceDown --failure-injected-at <UTC_TIMESTAMP>
 ```
 
-## IV. Benchmark
-
-Bảng benchmark chưa có dữ liệu live. Khi chạy, kết quả JSON/CSV phải ghi:
-run ID, profile, timestamp, concurrency, throughput, average/P50/P95/P99,
-error rate, CPU/RAM, recovery time. Không được ghi synthetic data là kết quả.
-
-## V. Capacity
-
-Forecast chỉ được tính khi có ít nhất 10 mẫu hợp lệ. Khi thiếu dữ liệu, công cụ
-phải ghi chính xác `insufficient data`. MAE và RMSE là held-out metric; không
-tính MAE/RMSE nếu không có held-out observations.
-
-## VI. Telegram
+## IV. Telegram
 
 Relay chỉ ghi `relay_accepted: true` khi request hợp lệ đã được ghi nhận.
 `telegram_api_confirmed: true` yêu cầu Telegram API trả HTTP 200 cùng JSON
@@ -60,7 +46,7 @@ Relay chỉ ghi `relay_accepted: true` khi request hợp lệ đã được ghi 
 `notification_latency_ms` hiện đo từ lúc relay nhận webhook đến phản hồi API,
 không bao gồm thời gian Alertmanager xếp hàng hoặc `group_wait`.
 
-## VII. Kết luận
+## V. Kết luận
 
 - Không có kết quả đo live nào trong bản báo cáo này.
 - Các module có thể triển khai được phải được phân loại implemented/not tested.
