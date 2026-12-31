@@ -1,8 +1,9 @@
-import unittest
-import tempfile
-import csv
-from pathlib import Path
 import importlib.util
+import io
+import json
+import unittest
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -10,6 +11,17 @@ SCRIPT = ROOT / "tools" / "capacity_intelligence.py"
 SPEC = importlib.util.spec_from_file_location("capacity_intelligence", SCRIPT)
 CAPACITY = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(CAPACITY)
+
+
+class FakeResponse:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def __enter__(self):
+        return io.BytesIO(json.dumps(self.payload).encode("utf-8"))
+
+    def __exit__(self, *_args):
+        return False
 
 
 class CapacityIntelligenceTests(unittest.TestCase):
@@ -21,16 +33,91 @@ class CapacityIntelligenceTests(unittest.TestCase):
         self.assertAlmostEqual(mae, 1 / 3)
         self.assertGreater(rmse, mae)
 
-    def test_insufficient_data_is_explicit(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "data.csv"
-            with path.open("w", newline="", encoding="utf-8") as output:
-                writer = csv.DictWriter(output, fieldnames=["timestamp", "value"])
-                writer.writeheader()
-                writer.writerow({"timestamp": "2026-01-01T00:00:00Z", "value": "10"})
-            timestamps, values = CAPACITY.read_csv(path, "value")
-            self.assertEqual(len(values), 1)
-            self.assertIn("insufficient", "insufficient data")
+    def test_prometheus_range_query_parses_matrix_and_parameters(self):
+        payload = {
+            "status": "success",
+            "data": {
+                "resultType": "matrix",
+                "result": [{"metric": {"host": "vm-app"}, "values": [[100, "2.5"]]}],
+            },
+        }
+        seen = {}
+
+        def fake_urlopen(url, timeout):
+            seen["url"] = url
+            seen["timeout"] = timeout
+            return FakeResponse(payload)
+
+        result, request_url = CAPACITY.query_prometheus_range(
+            "http://localhost:9090/", "up", 100, 200, 15, fake_urlopen
+        )
+        query = parse_qs(urlparse(request_url).query)
+        self.assertEqual(result[0]["values"], [[100, "2.5"]])
+        self.assertEqual(query, {"query": ["up"], "start": ["100"], "end": ["200"], "step": ["15"]})
+        self.assertEqual(seen["timeout"], 30)
+
+    def test_prometheus_query_rejects_error_and_non_matrix(self):
+        for payload in (
+            {"status": "error", "error": "bad query"},
+            {"status": "success", "data": {"resultType": "vector", "result": []}},
+        ):
+            with self.subTest(payload=payload):
+                with self.assertRaises(RuntimeError):
+                    CAPACITY.query_prometheus_range(
+                        "http://prom", "up", 100, 200, 15,
+                        lambda _url, timeout: FakeResponse(payload),
+                    )
+
+    def test_validation_reports_nan_invalid_and_irregular_samples(self):
+        samples = [
+            (0, "1"),
+            (60, "NaN"),
+            (120, "bad"),
+            (180, "2"),
+            (300, "3"),
+        ]
+        points, interval, issues, quality_ok = CAPACITY.validate_samples(samples, 60)
+        self.assertFalse(quality_ok)
+        self.assertEqual(len(points), 3)
+        self.assertEqual(interval, 60)
+        self.assertEqual(issues["non_finite_value_count"], 1)
+        self.assertEqual(issues["invalid_value_count"], 1)
+        self.assertEqual(issues["missing_sample_count"], 3)
+        self.assertEqual(issues["irregular_interval_count"], 2)
+
+    def test_forecast_uses_real_timestamps_and_threshold_time(self):
+        start = 1_700_000_000
+        samples = [(start + index * 60, str(10 + 2 * index)) for index in range(10)]
+        result = CAPACITY.evaluate_series("cpu", samples, 60, threshold=40, capacity=100)
+        self.assertEqual(result["status"], "forecasted")
+        self.assertAlmostEqual(result["linear_slope_per_second"], 2 / 60)
+        self.assertAlmostEqual(result["time_to_threshold_seconds"], 360)
+        self.assertEqual(result["train_test_split"]["train_samples"], 8)
+        self.assertEqual(result["train_test_split"]["test_samples"], 2)
+        self.assertAlmostEqual(result["held_out_mae"], 0)
+        self.assertEqual(
+            result["forecast"][0]["timestamp"],
+            CAPACITY._iso_timestamp(start + 10 * 60),
+        )
+
+    def test_forecast_rejects_irregular_samples_and_insufficient_history(self):
+        irregular = [
+            (index * 60 + (60 if index >= 5 else 0), str(index))
+            for index in range(10)
+        ]
+        result = CAPACITY.evaluate_series("cpu", irregular, 60, threshold=80)
+        self.assertEqual(result["status"], "invalid data")
+        self.assertIsNone(result["forecast"])
+
+        short = CAPACITY.evaluate_series("cpu", [(0, "1"), (60, "2")], 60)
+        self.assertEqual(short["status"], "insufficient data")
+        self.assertIsNone(short["held_out_rmse"])
+
+    def test_threshold_already_reached_has_zero_time_to_threshold(self):
+        samples = [(index * 60, str(80 + index)) for index in range(10)]
+        result = CAPACITY.evaluate_series("cpu", samples, 60, threshold=80)
+        self.assertEqual(result["status"], "forecasted")
+        self.assertEqual(result["time_to_threshold_seconds"], 0)
 
 
 if __name__ == "__main__":
