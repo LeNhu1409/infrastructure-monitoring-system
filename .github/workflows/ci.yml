@@ -42,7 +42,9 @@ jobs:
           for f in dashboards/*.json; do python3 -m json.tool "$f" > /dev/null && echo "OK $f"; done
 
       - name: Chạy unit tests cho benchmark, capacity, Telegram, CloudWatch, SLO và health
-        run: python3 -m unittest discover -s tests -p 'test_*.py' -v
+        run: |
+          python3 -m pip install -r requirements-benchmark.txt
+          python3 -m unittest discover -s tests -p 'test_*.py' -v
 
       - name: Kiểm tra cú pháp script kịch bản
         run: |

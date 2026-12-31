@@ -1,13 +1,27 @@
 # Local benchmark engine
 
-`tools/benchmark_engine.py` measures HTTP throughput and latency. It supports
-`step`, `stress`, and `spike` profiles and writes JSON and CSV records with a run
-ID, configuration, throughput, average/P50/P95/P99 latency, error rate,
-resource usage when `psutil` is available, and elapsed recovery time.
+`tools/benchmark_engine.py` measures HTTP throughput and latency and has real CPU
+and bounded memory workload modes. Install `requirements-benchmark.txt` first.
+CPU and memory modes require `--lab-confirmed`; memory allocation is limited to
+256 MiB and checked against available memory. All workloads are time-limited and
+automatically stop at 95% system CPU or memory.
 
 ```bash
 python tools/benchmark_engine.py --url http://127.0.0.1:8081/ --profile step --duration 30 --max-concurrency 20
 ```
+
+Run local-lab CPU or memory workloads explicitly:
+
+```bash
+python tools/benchmark_engine.py --workload cpu --lab-confirmed --profile step --duration 30 --max-concurrency 4
+python tools/benchmark_engine.py --workload memory --lab-confirmed --profile spike --duration 20 --memory-mib 64 --max-concurrency 4
+```
+
+The JSON record includes timestamps for each profile phase, CPU/memory sample
+time series, average and peak readings, a baseline range, and recovery duration.
+Recovery begins at the recorded end of the last load phase and is achieved only
+after three consecutive samples return to baseline CPU (+/-5 percentage points)
+and memory (+/-2 percentage points). A recovery timeout is reported explicitly.
 
 Compare at least two real records:
 
