@@ -334,6 +334,28 @@ def _series_label(metric_labels):
     return ",".join(f"{key}={value}" for key, value in sorted(metric_labels.items()))
 
 
+def classify_capacity_report(report):
+    if report.get("failures"):
+        return "failed"
+
+    series_statuses = []
+    for metric_report in report.get("metrics", {}).values():
+        if metric_report.get("status") == "failed":
+            return "failed"
+        for series in metric_report.get("series", []):
+            series_statuses.append(series.get("status"))
+
+    if not series_statuses:
+        return "insufficient_data"
+    if any(status == "invalid data" for status in series_statuses):
+        return "failed"
+    if any(status == "insufficient data" for status in series_statuses):
+        return "insufficient_data"
+    if all(status == "forecasted" for status in series_statuses):
+        return "completed"
+    return "failed"
+
+
 def build_report(args):
     measured_at = datetime.now(timezone.utc).isoformat()
     report = {
@@ -360,6 +382,7 @@ def build_report(args):
                 ),
             }],
         }
+        report["status"] = classify_capacity_report(report)
         return report
 
     end = time.time()
@@ -396,6 +419,7 @@ def build_report(args):
         except (RuntimeError, ValueError, KeyError, TypeError, OSError) as exc:
             report["metrics"][metric_name] = {"status": "failed", "error": str(exc)}
             report["failures"].append({"metric": metric_name, "error": str(exc)})
+    report["status"] = classify_capacity_report(report)
     return report
 
 
@@ -429,12 +453,27 @@ def main():
     if args.forecast_intervals <= 0:
         parser.error("--forecast-intervals must be positive")
 
-    report = build_report(args)
+    try:
+        report = build_report(args)
+    except (OSError, ValueError, csv.Error) as exc:
+        report = {
+            "measured_at": datetime.now(timezone.utc).isoformat(),
+            "source": "csv" if args.csv else "prometheus",
+            "prometheus_url": None if args.csv else args.prom,
+            "window_hours": args.lookback_hours if not args.csv else None,
+            "metrics": {},
+            "failures": [{"error": str(exc)}],
+            "status": "failed",
+        }
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report, indent=2))
-    return 1 if report["failures"] else 0
+    return {
+        "completed": 0,
+        "failed": 1,
+        "insufficient_data": 3,
+    }.get(report["status"], 1)
 
 
 if __name__ == "__main__":

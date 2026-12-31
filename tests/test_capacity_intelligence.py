@@ -4,7 +4,9 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -144,6 +146,72 @@ class CapacityIntelligenceTests(unittest.TestCase):
         result = CAPACITY.evaluate_series("cpu", samples, 60, threshold=80)
         self.assertEqual(result["status"], "forecasted")
         self.assertEqual(result["time_to_threshold_seconds"], 0)
+
+    def test_capacity_report_marks_short_history_without_forecast(self):
+        args = SimpleNamespace(
+            csv="input.csv",
+            metric_column="value",
+            timestamp_column=None,
+            sample_interval_seconds=60,
+            threshold=None,
+            capacity=None,
+            metric_name="cpu",
+            forecast_intervals=24,
+            prom="http://prom",
+            lookback_hours=24,
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "short.csv"
+            path.write_text(
+                "timestamp,value\n2026-01-01T00:00:00Z,10\n"
+                "2026-01-01T00:01:00Z,11\n",
+                encoding="utf-8",
+            )
+            args.csv = str(path)
+            report = CAPACITY.build_report(args)
+        series = report["metrics"]["cpu"]["series"][0]
+        self.assertEqual(report["status"], "insufficient_data")
+        self.assertEqual(series["status"], "insufficient data")
+        self.assertIsNone(series["forecast"])
+        self.assertEqual(CAPACITY.classify_capacity_report(report), "insufficient_data")
+
+    def test_invalid_series_and_prometheus_query_error_fail_report(self):
+        args = SimpleNamespace(
+            csv=None,
+            metric_name="cpu",
+            prom="http://prom",
+            lookback_hours=1,
+            forecast_intervals=24,
+            step_seconds=60,
+            threshold=None,
+            capacity=None,
+            cpu_threshold=80,
+            cpu_capacity=100,
+            ram_threshold=80,
+            ram_capacity=100,
+            disk_threshold=80,
+            disk_capacity=100,
+            network_threshold=None,
+            network_capacity=None,
+        )
+        invalid = CAPACITY.evaluate_series(
+            "cpu", [(0, "1"), (60, "NaN")] + [(120 + index * 60, str(index)) for index in range(9)],
+            60,
+        )
+        self.assertEqual(invalid["status"], "invalid data")
+        self.assertEqual(
+            CAPACITY.classify_capacity_report({
+                "failures": [],
+                "metrics": {"cpu": {"series": [invalid]}},
+            }),
+            "failed",
+        )
+
+        with patch.object(CAPACITY, "query_prometheus_range",
+                          side_effect=RuntimeError("Prometheus unavailable")):
+            report = CAPACITY.build_report(args)
+        self.assertEqual(report["status"], "failed")
+        self.assertEqual(report["failures"][0]["metric"], "cpu")
 
 
 if __name__ == "__main__":

@@ -16,6 +16,8 @@ CHILD_PID=""
 EXPERIMENT_FINISHED=0
 OPTIONAL_FAILURES=()
 SKIPPED_MODULES=()
+OPTIONAL_SAFETY_STOP=0
+RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)-$$"
 
 if [[ ! "$OVERALL_EXECUTION_TIMEOUT_SECONDS" =~ ^[0-9]+$ ]] ||
    (( OVERALL_EXECUTION_TIMEOUT_SECONDS < 1 || OVERALL_EXECUTION_TIMEOUT_SECONDS > 3600 )); then
@@ -110,36 +112,103 @@ run_module() {
   local module_name="$2"
   shift 2
 
+  local result_file=""
+  if [[ "${1:-}" == "--result-file" ]]; then
+    result_file="$2"
+    shift 2
+  fi
+
   local remaining=$(( OVERALL_DEADLINE - $(date +%s) ))
+  local process_status=0
   local status=0
+  local module_status="completed"
   local reason=""
   if (( remaining <= 0 )); then
-    status=124
+    process_status=124
     reason="overall execution timeout before $module_name"
   elif run_with_timeout "$remaining" "$RUN_LOG" "$MANIFEST" "$module_name" "$@"; then
-    status=0
+    process_status=0
   else
-    status=$?
-    if [[ "$status" -eq 124 ]]; then
+    process_status=$?
+    if [[ "$process_status" -eq 124 ]]; then
       reason="overall execution timeout during $module_name"
     else
-      reason="$module_name failed (status $status)"
+      reason="$module_name failed (status $process_status)"
     fi
   fi
 
-  if [[ "$status" -eq 0 ]]; then
+  if [[ -n "$result_file" ]]; then
+    if [[ -f "$result_file" ]]; then
+      if module_status="$(python "$ROOT/tools/experiment_manifest.py" result-status --file "$result_file")"; then
+        :
+      else
+        module_status="failed"
+        reason="$module_name result status could not be validated"
+      fi
+    else
+      module_status="failed"
+      reason="$module_name did not produce its result file"
+    fi
+  elif [[ "$process_status" -ne 0 ]]; then
+    case "$process_status" in
+      3) module_status="insufficient_data" ;;
+      4) module_status="stopped_by_safety" ;;
+      *) module_status="failed" ;;
+    esac
+  fi
+
+  if [[ "$process_status" -eq 124 ]]; then
+    module_status="failed"
+    reason="overall execution timeout during $module_name"
+  elif [[ "$process_status" -eq 3 && "$module_status" == "completed" ]]; then
+    module_status="insufficient_data"
+  elif [[ "$process_status" -eq 4 && "$module_status" == "completed" ]]; then
+    module_status="stopped_by_safety"
+  elif [[ "$process_status" -ne 0 && "$module_status" == "completed" ]]; then
+    module_status="failed"
+  fi
+  case "$module_status" in
+    completed)
+      status=0
+      ;;
+    insufficient_data)
+      status=3
+      reason="${reason:-$module_name reported insufficient_data}"
+      ;;
+    stopped_by_safety)
+      status=4
+      reason="${reason:-$module_name stopped_by_safety}"
+      ;;
+    failed)
+      status="$process_status"
+      if [[ "$status" -eq 0 ]]; then
+        status=1
+      fi
+      reason="${reason:-$module_name reported failed}"
+      ;;
+    *)
+      module_status="failed"
+      status=1
+      reason="$module_name reported an unsupported status"
+      ;;
+  esac
+
+  if [[ "$module_status" == "completed" ]]; then
     record_module "$module_name" "completed" "$([[ "$requirement" == "required" ]] && echo yes || echo no)" ""
     return 0
   fi
 
+  if [[ "$module_status" == "stopped_by_safety" ]]; then
+    OPTIONAL_SAFETY_STOP=1
+  fi
   if [[ "$requirement" == "required" ]]; then
-    record_module "$module_name" "failed" "yes" "$reason"
+    record_module "$module_name" "$module_status" "yes" "$reason"
     finish_experiment "failed" "$reason"
     exit "$status"
   fi
-  record_module "$module_name" "failed" "no" "$reason"
+  record_module "$module_name" "$module_status" "no" "$reason"
   OPTIONAL_FAILURES+=("$module_name")
-  echo "Optional module failed: $module_name (status $status)" >&2
+  echo "Optional module did not complete: $module_name ($module_status, status $status)" >&2
   return 0
 }
 
@@ -193,22 +262,27 @@ python "$ROOT/tools/experiment_manifest.py" record-profile \
   --concurrency "1,20,1" --target "$BENCHMARK_TARGET"
 
 run_module required "Prometheus readiness" \
+  --result-file "$RESULTS_DIR/prometheus_readiness.json" \
   python "$ROOT/tools/prometheus_readiness.py" --prom http://localhost:9090 \
   --lookback-hours 24 --out "$RESULTS_DIR/prometheus_readiness.json"
 
 for profile in step stress spike; do
+  benchmark_status_file="$RESULTS_DIR/benchmarks/${RUN_ID}-${profile}-status.json"
   run_module required "$profile benchmark" \
+    --result-file "$benchmark_status_file" \
     python "$ROOT/tools/benchmark_engine.py" \
       --url "$BENCHMARK_TARGET" --profile "$profile" --duration 30 --max-concurrency 20 \
-      --outdir "$RESULTS_DIR/benchmarks"
+      --outdir "$RESULTS_DIR/benchmarks" --status-out "$benchmark_status_file"
 done
 
 run_module required "benchmark comparison" \
+  --result-file "$RESULTS_DIR/benchmark_comparison.json" \
   python "$ROOT/tools/compare_benchmarks.py" \
   --directory "$RESULTS_DIR/benchmarks" --out "$RESULTS_DIR/benchmark_comparison.json"
 
 if [[ -n "${CAPACITY_CSV:-}" ]]; then
   run_module required "capacity forecasting" \
+    --result-file "$RESULTS_DIR/capacity_forecast.json" \
     python "$ROOT/tools/capacity_intelligence.py" --csv "$CAPACITY_CSV" --metric-column value \
       --threshold "${CAPACITY_THRESHOLD:-80}" --capacity "${CAPACITY_VALUE:-100}" \
       --forecast-intervals 24 --out "$RESULTS_DIR/capacity_forecast.json"
@@ -217,22 +291,28 @@ else
 fi
 
 run_module optional "SLO report" \
+  --result-file "$RESULTS_DIR/slo.json" \
   python "$ROOT/tools/slo_report.py" --prom http://localhost:9090 --days 30 \
   --out "$RESULTS_DIR/slo.json"
 
 run_module required "health assessment" \
+  --result-file "$RESULTS_DIR/health.json" \
   python "$ROOT/tools/health_assessment.py" --prom http://localhost:9090 \
   --out "$RESULTS_DIR/health.json"
 
 if [[ -n "${AWS_REGION:-}" && -n "${EC2_INSTANCE_ID:-}" ]]; then
   run_module optional "EC2 CloudWatch read" \
+    --result-file "$RESULTS_DIR/cloudwatch_ec2.json" \
     python "$ROOT/tools/cloudwatch_ec2.py" --region "$AWS_REGION" --instance-id "$EC2_INSTANCE_ID" \
       --hours 24 --period 300 --out "$RESULTS_DIR/cloudwatch_ec2.json"
 else
   skip_optional_module "EC2 CloudWatch read" "AWS_REGION and EC2_INSTANCE_ID are not both set"
 fi
 
-if (( ${#OPTIONAL_FAILURES[@]} > 0 )); then
+if [[ "$OPTIONAL_SAFETY_STOP" -eq 1 ]]; then
+  final_status="stopped_by_safety"
+  final_reason="an optional module stopped due to a safety limit: ${OPTIONAL_FAILURES[*]}"
+elif (( ${#OPTIONAL_FAILURES[@]} > 0 )); then
   final_status="completed_with_optional_failures"
   final_reason="required modules completed; optional failures: ${OPTIONAL_FAILURES[*]}"
 else

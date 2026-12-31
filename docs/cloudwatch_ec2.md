@@ -17,9 +17,12 @@ It calls only `CloudWatch.GetMetricStatistics` for:
 - `StatusCheckFailed`
 
 No mock data is created. Missing AWS credentials, missing boto3, missing IAM
-permission, or denied access must be reported as an access error. The IAM policy
-needs read-only access to `cloudwatch:GetMetricStatistics` and should not include
-EC2 mutation APIs.
+permission, or denied access must be reported as an access error. The JSON result
+uses `completed` only when every requested metric has datapoints, `insufficient_data`
+when one or more requested metrics have no datapoints, and `failed` when a metric
+query returns an API error. Exit codes are 0, 3, and 1, respectively. The IAM
+policy needs read-only access to `cloudwatch:GetMetricStatistics` and should not
+include EC2 mutation APIs.
 
 Status: **implemented but not tested** because no AWS credential or EC2 instance
 configuration is available in this environment.

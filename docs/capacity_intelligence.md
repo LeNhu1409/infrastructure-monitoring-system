@@ -30,6 +30,11 @@ measurement. At least 10 valid samples are required (at least 8 train and 2
 test). Missing, duplicate, out-of-order, irregular, invalid, or non-finite
 samples are reported and prevent an unsupported forecast. A threshold without
 a positive fitted trend has no finite predicted crossing time.
+The top-level JSON status is `completed` only when all requested series have a
+forecast, `insufficient_data` when any series lacks the required history, and
+`failed` for invalid input or query errors. Insufficient or invalid series keep
+`forecast: null`; no synthetic forecast is substituted. Exit codes are 0, 3,
+and 1 respectively.
 
 Status: **implemented and unit-tested; live Prometheus/history not tested**.
 No live measurements are claimed.

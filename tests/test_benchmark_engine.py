@@ -1,7 +1,10 @@
+import json
 import unittest
 from pathlib import Path
 import importlib.util
 import threading
+import sys
+import tempfile
 from unittest.mock import patch
 
 
@@ -116,6 +119,49 @@ class BenchmarkEngineTests(unittest.TestCase):
         self.assertTrue(phase_stop.is_set())
         self.assertTrue(sampler.auto_stop_event.is_set())
         self.assertIn("CPU reached", sampler.auto_stop_reason)
+
+    def test_status_exit_codes_cover_completed_failure_and_safety_stop(self):
+        self.assertEqual(BENCHMARK.exit_code_for_status("completed"), 0)
+        self.assertEqual(BENCHMARK.exit_code_for_status("failed"), 1)
+        self.assertEqual(BENCHMARK.exit_code_for_status("stopped_by_safety"), 4)
+        self.assertEqual(
+            BENCHMARK.status_from_outcome(False, True, [], {"status": "recovered"}),
+            "stopped_by_safety",
+        )
+        self.assertEqual(
+            BENCHMARK.status_from_outcome(False, False, [], {"status": "recovered"}),
+            "completed",
+        )
+        self.assertEqual(
+            BENCHMARK.status_from_outcome(False, False, ["worker failed"], {"status": "recovered"}),
+            "failed",
+        )
+
+    def test_status_safety_stop_report_and_cli_exit_code_agree(self):
+        report = {
+            "run_id": "test-run",
+            "workload": "http",
+            "profile": "step",
+            "phases": [],
+            "failure_reasons": ["CPU reached safety threshold"],
+            "status": "stopped_by_safety",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            status_path = output / "status.json"
+            with patch.object(BENCHMARK, "run_experiment", return_value=report), \
+                 patch.object(sys, "argv", [
+                     str(SCRIPT), "--outdir", str(output / "benchmarks"),
+                     "--status-out", str(status_path),
+                 ]):
+                result = BENCHMARK.main()
+            files = list((output / "benchmarks").glob("*.json"))
+            self.assertEqual(result, 4)
+            self.assertEqual(len(files), 1)
+            self.assertEqual(json.loads(files[0].read_text(encoding="utf-8"))["status"],
+                             "stopped_by_safety")
+            self.assertEqual(json.loads(status_path.read_text(encoding="utf-8"))["status"],
+                             "stopped_by_safety")
 
     def test_experiment_records_phase_times_and_measures_recovery_after_workload_end(self):
         fixed_snapshot = {

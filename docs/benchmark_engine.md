@@ -22,6 +22,11 @@ time series, average and peak readings, a baseline range, and recovery duration.
 Recovery begins at the recorded end of the last load phase and is achieved only
 after three consecutive samples return to baseline CPU (+/-5 percentage points)
 and memory (+/-2 percentage points). A recovery timeout is reported explicitly.
+The report status is `completed`, `failed`, `interrupted`, or
+`stopped_by_safety`. Only `completed` exits with code 0; `stopped_by_safety`
+exits with code 4, interruption with 130, and failure with 1. Use
+`--status-out <path>` when a caller needs a compact status file; the full JSON
+record remains authoritative.
 
 Compare at least two real records:
 

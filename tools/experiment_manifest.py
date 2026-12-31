@@ -3,8 +3,31 @@
 
 import argparse
 import json
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
+
+
+MODULE_STATUSES = (
+    "completed",
+    "failed",
+    "skipped",
+    "insufficient_data",
+    "stopped_by_safety",
+)
+
+RESULT_STATUS_ALIASES = {
+    "completed": "completed",
+    "compared": "completed",
+    "failed": "failed",
+    "not_ready": "failed",
+    "invalid data": "failed",
+    "invalid_data": "failed",
+    "implemented with AWS access error": "failed",
+    "insufficient_data": "insufficient_data",
+    "insufficient data": "insufficient_data",
+    "stopped_by_safety": "stopped_by_safety",
+}
 
 
 def utc_now():
@@ -22,6 +45,79 @@ def write_json(path, data):
     file = Path(path)
     file.parent.mkdir(parents=True, exist_ok=True)
     file.write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+
+def classify_result_file(path):
+    data = read_json(path)
+    if not isinstance(data, dict):
+        raise ValueError("module result must be a JSON object")
+    raw_status = data.get("status")
+    if not isinstance(raw_status, str) or raw_status not in RESULT_STATUS_ALIASES:
+        raise ValueError(f"unrecognized module result status: {raw_status!r}")
+    status = RESULT_STATUS_ALIASES[raw_status]
+    if status == "completed" and any(
+        data.get(key) for key in ("failures", "failure_reasons")
+    ):
+        return "failed"
+    return status
+
+
+def record_module(data, name, status, required, reason=None):
+    if status not in MODULE_STATUSES:
+        raise ValueError(f"unsupported module status: {status}")
+    if required and status == "skipped":
+        raise ValueError("a required module cannot be skipped")
+    outcome = {
+        "name": name,
+        "status": status,
+        "required": required,
+        "timestamp": utc_now(),
+        "reason": reason,
+    }
+    data.setdefault("modules", []).append(outcome)
+    if status in ("failed", "insufficient_data", "stopped_by_safety"):
+        data.setdefault("failures", []).append({
+            "timestamp": outcome["timestamp"],
+            "module": name,
+            "required": required,
+            "status": status,
+            "reason": reason or f"{name} reported {status}",
+        })
+        if not required:
+            data.setdefault("optional_failures", []).append(outcome)
+    elif status == "skipped":
+        data.setdefault("skipped_modules", []).append(outcome)
+    return outcome
+
+
+def finish_manifest(data, requested_status, reason=None):
+    required_incomplete = [
+        item for item in data.get("modules", [])
+        if item.get("required") and item.get("status") != "completed"
+    ]
+    optional_outcomes = [
+        item for item in data.get("modules", [])
+        if not item.get("required")
+    ]
+    if required_incomplete and requested_status != "interrupted":
+        names = ", ".join(item.get("name", "unknown") for item in required_incomplete)
+        requested_status = "failed"
+        reason = reason or f"required modules did not complete: {names}"
+    elif any(item.get("status") == "stopped_by_safety" for item in optional_outcomes):
+        requested_status = "stopped_by_safety"
+        reason = reason or "an optional module stopped due to a safety limit"
+    elif requested_status == "completed" and any(
+        item.get("status") in ("failed", "insufficient_data")
+        for item in optional_outcomes
+    ):
+        requested_status = "completed_with_optional_failures"
+        reason = reason or "one or more optional modules did not complete"
+
+    data["experiment_end"] = utc_now()
+    data["status"] = requested_status
+    if reason:
+        data["final_reason"] = reason
+    return data
 
 
 def main():
@@ -53,18 +149,32 @@ def main():
     module = sub.add_parser("record-module")
     module.add_argument("--file", required=True)
     module.add_argument("--name", required=True)
-    module.add_argument("--status", choices=("completed", "failed", "skipped"), required=True)
+    module.add_argument("--status", choices=MODULE_STATUSES, required=True)
     module.add_argument("--reason")
     module.add_argument("--required", action="store_true")
 
+    result_status = sub.add_parser("result-status")
+    result_status.add_argument("--file", required=True)
+
     finish = sub.add_parser("finish")
     finish.add_argument("--file", required=True)
-    finish.add_argument("--status", required=True)
+    finish.add_argument(
+        "--status",
+        choices=("completed", "completed_with_optional_failures", "failed",
+                 "interrupted", "stopped_by_safety"),
+        required=True,
+    )
     finish.add_argument("--reason")
 
     args = parser.parse_args()
 
-    if args.command == "init":
+    if args.command == "result-status":
+        try:
+            print(classify_result_file(args.file))
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            print(f"cannot classify module result: {exc}", file=sys.stderr)
+            return 1
+    elif args.command == "init":
         data = {
             "experiment_start": utc_now(),
             "experiment_end": None,
@@ -131,34 +241,16 @@ def main():
         write_json(args.file, data)
     elif args.command == "record-module":
         data = read_json(args.file)
-        outcome = {
-            "name": args.name,
-            "status": args.status,
-            "required": args.required,
-            "timestamp": utc_now(),
-            "reason": args.reason,
-        }
-        data.setdefault("modules", []).append(outcome)
-        if args.status == "failed":
-            data.setdefault("failures", []).append({
-                "timestamp": outcome["timestamp"],
-                "module": args.name,
-                "required": args.required,
-                "reason": args.reason or f"{args.name} failed",
-            })
-            if not args.required:
-                data.setdefault("optional_failures", []).append(outcome)
-        elif args.status == "skipped":
-            data.setdefault("skipped_modules", []).append(outcome)
+        try:
+            record_module(data, args.name, args.status, args.required, args.reason)
+        except ValueError as exc:
+            parser.error(str(exc))
         write_json(args.file, data)
     elif args.command == "finish":
         data = read_json(args.file)
-        data["experiment_end"] = utc_now()
-        data["status"] = args.status
-        if args.reason:
-            data["final_reason"] = args.reason
-        write_json(args.file, data)
+        write_json(args.file, finish_manifest(data, args.status, args.reason))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

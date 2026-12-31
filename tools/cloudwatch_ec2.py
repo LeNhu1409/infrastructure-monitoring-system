@@ -18,6 +18,18 @@ METRICS = [
 ]
 
 
+def classify_metrics(metrics):
+    if any(isinstance(value, dict) and value.get("error") for value in metrics.values()):
+        return "failed"
+    if not metrics or any(not isinstance(value, list) or not value for value in metrics.values()):
+        return "insufficient_data"
+    return "completed"
+
+
+def exit_code_for_status(status):
+    return {"completed": 0, "failed": 1, "insufficient_data": 3}.get(status, 1)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--region", default=os.getenv("AWS_REGION", os.getenv("AWS_DEFAULT_REGION")))
@@ -47,7 +59,6 @@ def main():
         "instance_id": args.instance_id,
         "period_seconds": args.period,
         "metrics": {},
-        "status": "implemented",
     }
 
     for metric in METRICS:
@@ -71,13 +82,14 @@ def main():
             ]
         except (BotoCoreError, ClientError) as exc:
             result["metrics"][metric] = {"error": str(exc)}
-            result["status"] = "implemented with AWS access error"
 
+    result["status"] = classify_metrics(result["metrics"])
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
     print(json.dumps(result, indent=2, default=str))
+    return exit_code_for_status(result["status"])
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

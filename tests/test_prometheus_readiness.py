@@ -1,8 +1,15 @@
 import unittest
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+import importlib.util
 
 
 ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "tools" / "prometheus_readiness.py"
+SPEC = importlib.util.spec_from_file_location("prometheus_readiness", SCRIPT)
+READINESS = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(READINESS)
 
 
 class PrometheusReadinessTests(unittest.TestCase):
@@ -25,6 +32,73 @@ class PrometheusReadinessTests(unittest.TestCase):
         script = (ROOT / "tools" / "prometheus_readiness.py").read_text(encoding="utf-8")
         for forbidden in ("docker compose down -v", "delete", "removeall"):
             self.assertNotIn(forbidden, script)
+
+    def _collect_with_metrics(self, down=False, missing_metric=None, query_error=None,
+                              missing_instance=False):
+        def fetch_json(url):
+            if "/api/v1/targets" in url:
+                health = "down" if down else "up"
+                active_targets = [{
+                    "labels": {"job": "node", "instance": "vm-web:9100"},
+                    "health": health,
+                    "lastError": "scrape failed" if down else "",
+                }]
+                if missing_instance:
+                    active_targets.append({
+                        "labels": {"job": "node", "instance": "vm-api:9100"},
+                        "health": "up",
+                        "lastError": "",
+                    })
+                return {
+                    "status": "success",
+                    "data": {"activeTargets": active_targets},
+                }
+            metric = parse_qs(urlparse(url).query)["query"][0]
+            if metric == query_error:
+                return {"status": "error", "error": "query failed"}
+            if metric == missing_metric:
+                series = []
+            else:
+                series = [{
+                    "metric": {"host": "vm-web", "instance": "vm-web:9100"},
+                    "values": [[1, "0"], [2, "0"]],
+                }]
+            return {"status": "success", "data": {"resultType": "matrix", "result": series}}
+
+        return READINESS.collect_readiness(
+            "http://prom", fetch_json=fetch_json, check_http_fn=lambda _url: None, now=10
+        )
+
+    def test_zero_metric_values_are_present_and_can_be_ready(self):
+        report = self._collect_with_metrics()
+        self.assertEqual(report["status"], "completed")
+        for metric in report["metrics"].values():
+            self.assertEqual(metric["status"], "present")
+            self.assertEqual(metric["zero_value_sample_count"], 2)
+
+    def test_target_down_is_recorded_and_prevents_success(self):
+        report = self._collect_with_metrics(down=True)
+        self.assertEqual(report["status"], "failed")
+        self.assertEqual(report["targets_down"][0]["health"], "down")
+
+    def test_missing_metric_is_insufficient_data_and_has_distinct_exit_code(self):
+        report = self._collect_with_metrics(missing_metric="node_filesystem_avail_bytes")
+        self.assertEqual(report["metrics"]["disk"]["status"], "missing")
+        self.assertEqual(report["status"], "insufficient_data")
+        self.assertEqual(READINESS.exit_code_for_status(report["status"]), 3)
+
+    def test_metric_missing_from_one_node_target_is_not_ready(self):
+        report = self._collect_with_metrics(missing_instance=True)
+        cpu = report["metrics"]["cpu"]
+        self.assertEqual(cpu["status"], "missing")
+        self.assertEqual(cpu["missing_instances"], ["vm-api:9100"])
+        self.assertEqual(report["status"], "insufficient_data")
+
+    def test_prometheus_query_error_fails_readiness(self):
+        report = self._collect_with_metrics(query_error="node_cpu_seconds_total")
+        self.assertEqual(report["metrics"]["cpu"]["status"], "failed")
+        self.assertEqual(report["status"], "failed")
+        self.assertEqual(READINESS.exit_code_for_status(report["status"]), 1)
 
 
 if __name__ == "__main__":

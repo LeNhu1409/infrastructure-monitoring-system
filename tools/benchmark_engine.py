@@ -21,6 +21,12 @@ MEMORY_STOP_PERCENT = 95.0
 MAX_MEMORY_MIB = 256
 MAX_DURATION_SECONDS = 120
 MAX_CONCURRENCY = 50
+EXIT_CODES = {
+    "completed": 0,
+    "failed": 1,
+    "interrupted": 130,
+    "stopped_by_safety": 4,
+}
 
 
 def utc_now():
@@ -333,6 +339,16 @@ def has_recovered(sample, allowed_range):
     )
 
 
+def status_from_outcome(stop_requested, safety_stop, failure_reasons, recovery):
+    if safety_stop:
+        return "stopped_by_safety"
+    if stop_requested:
+        return "interrupted"
+    if failure_reasons or not recovery or recovery.get("status") != "recovered":
+        return "failed"
+    return "completed"
+
+
 def _wait_for_baseline(sampler, seconds, global_stop_event):
     sampler.set_phase("baseline")
     deadline = time.monotonic() + seconds
@@ -448,6 +464,8 @@ def run_experiment(workload="http", profile="step", url="http://127.0.0.1:8081/"
             sampler, baseline, workload_end_at, recovery_timeout,
             recovery_consecutive_samples, stop_event,
         )
+        if recovery["status"] == "recovery_timeout":
+            failure_reasons.append("system did not recover to baseline before timeout")
     except BaseException as exc:
         failure_reasons.append(str(exc))
         raise
@@ -485,11 +503,11 @@ def run_experiment(workload="http", profile="step", url="http://127.0.0.1:8081/"
         },
         "manual_stop_requested": stop_event.is_set(),
         "failure_reasons": failure_reasons,
-        "status": (
-            "interrupted" if stop_event.is_set()
-            else "stopped_by_safety" if sampler.auto_stop_event.is_set()
-            else "failed" if failure_reasons
-            else "completed"
+        "status": status_from_outcome(
+            stop_event.is_set(),
+            sampler.auto_stop_event.is_set(),
+            failure_reasons,
+            recovery,
         ),
     }
 
@@ -520,6 +538,22 @@ def write_results(report, outdir):
     return json_path, csv_path
 
 
+def write_status(report, status_path):
+    if not status_path:
+        return
+    path = Path(status_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({
+        "run_id": report["run_id"],
+        "status": report["status"],
+        "failure_reasons": report.get("failure_reasons", []),
+    }, indent=2), encoding="utf-8")
+
+
+def exit_code_for_status(status):
+    return EXIT_CODES.get(status, EXIT_CODES["failed"])
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--workload", choices=["http", "cpu", "memory"], default="http")
@@ -535,6 +569,7 @@ def main():
     parser.add_argument("--recovery-consecutive-samples", type=int, default=3)
     parser.add_argument("--lab-confirmed", action="store_true")
     parser.add_argument("--outdir", default="results/benchmarks")
+    parser.add_argument("--status-out")
     args = parser.parse_args()
 
     if args.workload != "http" and not args.lab_confirmed:
@@ -566,15 +601,28 @@ def main():
             stop_event=stop_event,
             lab_confirmed=args.lab_confirmed,
         )
-    except KeyboardInterrupt:
-        stop_event.set()
-        raise SystemExit("Interrupted; active workload workers were stopped")
+    except Exception as exc:
+        report = {
+            "run_id": datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ"),
+            "workload": args.workload,
+            "profile": args.profile,
+            "url": args.url if args.workload == "http" else None,
+            "duration_seconds_per_phase": args.duration,
+            "max_concurrency": args.max_concurrency,
+            "experiment_started_at": None,
+            "experiment_ended_at": utc_now(),
+            "phases": [],
+            "runs": [],
+            "failure_reasons": [str(exc)],
+            "status": "interrupted" if stop_event.is_set() else "failed",
+        }
     finally:
         for signum, previous_handler in previous_handlers.items():
             signal.signal(signum, previous_handler)
     json_path, csv_path = write_results(report, args.outdir)
+    write_status(report, args.status_out)
     print(json.dumps({"json": str(json_path), "csv": str(csv_path), "report": report}, indent=2))
-    return 0 if report["status"] in ("completed", "stopped_by_safety") else 1
+    return exit_code_for_status(report["status"])
 
 
 if __name__ == "__main__":

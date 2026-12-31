@@ -5,6 +5,11 @@
 The runner accepts `OVERALL_EXECUTION_TIMEOUT_SECONDS` (default `600`, maximum
 `3600`). It records the start/end timestamps, pre/post Compose services,
 profile configurations, and failure reasons in `results/experiment_manifest.json`.
+Module records distinguish `completed`, `failed`, `skipped`, `insufficient_data`,
+and `stopped_by_safety`. The runner validates each module's result JSON as well
+as its process exit code. A required non-completed outcome fails the experiment;
+optional skips are listed separately, while optional failures and safety stops
+are not reported as an unqualified completion.
 
 Before workloads, the runner records running Compose services and waits for
 `http://127.0.0.1:8081/`. It uses `docker compose up -d` but never `docker compose down`,
