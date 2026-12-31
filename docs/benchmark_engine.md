@@ -9,6 +9,12 @@ resource usage when `psutil` is available, and elapsed recovery time.
 python tools/benchmark_engine.py --url http://127.0.0.1:8081/ --profile step --duration 30 --max-concurrency 20
 ```
 
+Compare at least two real records:
+
+```bash
+python tools/compare_benchmarks.py --directory results/benchmarks --out results/benchmark_comparison.json
+```
+
 Safety is enforced:
 
 - loopback targets only
