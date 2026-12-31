@@ -52,9 +52,18 @@ def extract_metrics(record):
     phases = record.get("phases", record.get("runs", []))
     if not isinstance(phases, list):
         phases = []
-    completed = [_number(phase.get("completed")) for phase in phases if isinstance(phase, dict)]
-    durations = [_number(phase.get("duration_seconds")) for phase in phases if isinstance(phase, dict)]
-    errors = [_number(phase.get("error_count")) for phase in phases if isinstance(phase, dict)]
+    completed = [
+        _number(phase.get("completed")) if isinstance(phase, dict) else None
+        for phase in phases
+    ]
+    durations = [
+        _number(phase.get("duration_seconds")) if isinstance(phase, dict) else None
+        for phase in phases
+    ]
+    errors = [
+        _number(phase.get("error_count")) if isinstance(phase, dict) else None
+        for phase in phases
+    ]
 
     metrics = {}
     top_level_throughput = _number(record.get("throughput_rps"))
@@ -82,7 +91,11 @@ def extract_metrics(record):
     error_count = sum(value for value in errors if value is not None)
     if direct_error_rate is not None:
         metrics["error_rate"] = direct_error_rate
-    elif total_completed > 0 and errors:
+    elif (
+        total_completed > 0 and len(errors) == len(phases)
+        and all(value is not None for value in errors)
+        and all(value is not None for value in completed)
+    ):
         metrics["error_rate"] = error_count / total_completed
     else:
         phase_rates = [
