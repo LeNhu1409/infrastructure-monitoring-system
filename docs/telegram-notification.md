@@ -2,6 +2,28 @@
 
 Alertmanager v0.27.0 hỗ trợ sẵn `telegram_configs` (các trường: `bot_token` hoặc `bot_token_file` (chỉ chọn một), `chat_id`, `parse_mode`, `send_resolved`, `message`). File mẫu: `config/alertmanager.telegram.example.yml`.
 
+## Đo hai độ trễ
+
+1. **Detection latency:** ghi timestamp injection bằng chính kịch bản rồi chạy
+   `python tools/measure_alert_latency.py --alertname ServiceDown --failure-injected-at <UTC_TIMESTAMP>`.
+   Script ghi `detection_latency_seconds` sau khi Prometheus trả thấy `ALERTS ... alertstate="firing"`.
+2. **Notification latency:** relay Alertmanager ghi timestamp nhận webhook và timestamp
+   Telegram API trả về trong `scenarios/results/telegram_events.jsonl`.
+   Chỉ ghi `delivered: true` khi Telegram HTTP status là 200 và JSON có `"ok": true`.
+
+Khởi relay:
+
+```bash
+TELEGRAM_BOT_TOKEN_FILE=secrets/telegram_token \
+TELEGRAM_CHAT_ID=-1001234567890 \
+TELEGRAM_EVENT_LOG=scenarios/results/telegram_events.jsonl \
+python tools/telegram_relay.py
+```
+
+Alertmanager có thể gửi JSON webhook tới `http://host.docker.internal:8085/`
+trên Docker Desktop. Cấu hình receiver là phần riêng trên máy; không commit token
+hoặc chat ID thật.
+
 > Chỉ dùng **bot và nhóm Telegram test của nhóm**. Không commit token, không dùng kênh của VNPT.
 
 ## 1. Tạo bot và lấy chat_id
