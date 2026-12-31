@@ -18,6 +18,10 @@ OPTIONAL_FAILURES=()
 SKIPPED_MODULES=()
 OPTIONAL_SAFETY_STOP=0
 RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)-$$"
+READINESS_REPORT="$RESULTS_DIR/${RUN_ID}-prometheus_readiness.json"
+CAPACITY_REPORT="$RESULTS_DIR/${RUN_ID}-capacity_forecast.json"
+SLO_REPORT="$RESULTS_DIR/${RUN_ID}-slo.json"
+HEALTH_REPORT="$RESULTS_DIR/${RUN_ID}-health.json"
 
 if [[ ! "$OVERALL_EXECUTION_TIMEOUT_SECONDS" =~ ^[0-9]+$ ]] ||
    (( OVERALL_EXECUTION_TIMEOUT_SECONDS < 1 || OVERALL_EXECUTION_TIMEOUT_SECONDS > 3600 )); then
@@ -122,7 +126,13 @@ run_module() {
   local process_status=0
   local status=0
   local module_status="completed"
+  local reported_status=""
+  local expected_process_status=""
   local reason=""
+  local has_result_file=0
+  if [[ -n "$result_file" ]]; then
+    has_result_file=1
+  fi
   if (( remaining <= 0 )); then
     process_status=124
     reason="overall execution timeout before $module_name"
@@ -140,7 +150,7 @@ run_module() {
   if [[ -n "$result_file" ]]; then
     if [[ -f "$result_file" ]]; then
       if module_status="$(python "$ROOT/tools/experiment_manifest.py" result-status --file "$result_file")"; then
-        :
+        reported_status="$module_status"
       else
         module_status="failed"
         reason="$module_name result status could not be validated"
@@ -192,6 +202,37 @@ run_module() {
       reason="$module_name reported an unsupported status"
       ;;
   esac
+
+  if [[ "$has_result_file" -eq 1 ]]; then
+    case "$reported_status" in
+      completed)
+        expected_process_status=0
+        ;;
+      insufficient_data)
+        expected_process_status=3
+        ;;
+      stopped_by_safety)
+        expected_process_status=4
+        ;;
+      failed)
+        if [[ "$process_status" -eq 0 || "$process_status" -eq 3 ||
+              "$process_status" -eq 4 ]]; then
+          expected_process_status=-1
+        else
+          expected_process_status="$process_status"
+        fi
+        ;;
+      *)
+        expected_process_status=-1
+        ;;
+    esac
+    if [[ -n "$reported_status" &&
+          "$process_status" -ne "$expected_process_status" ]]; then
+        module_status="failed"
+        status=1
+        reason="$module_name result status conflicts with exit code $process_status"
+    fi
+  fi
 
   if [[ "$module_status" == "completed" ]]; then
     record_module "$module_name" "completed" "$([[ "$requirement" == "required" ]] && echo yes || echo no)" ""
@@ -262,9 +303,9 @@ python "$ROOT/tools/experiment_manifest.py" record-profile \
   --concurrency "1,20,1" --target "$BENCHMARK_TARGET"
 
 run_module required "Prometheus readiness" \
-  --result-file "$RESULTS_DIR/prometheus_readiness.json" \
+  --result-file "$READINESS_REPORT" \
   python "$ROOT/tools/prometheus_readiness.py" --prom http://localhost:9090 \
-  --lookback-hours 24 --out "$RESULTS_DIR/prometheus_readiness.json"
+  --lookback-hours 24 --minimum-coverage 0.95 --out "$READINESS_REPORT"
 
 for profile in step stress spike; do
   benchmark_status_file="$RESULTS_DIR/benchmarks/${RUN_ID}-${profile}-status.json"
@@ -282,23 +323,31 @@ run_module required "benchmark comparison" \
 
 if [[ -n "${CAPACITY_CSV:-}" ]]; then
   run_module required "capacity forecasting" \
-    --result-file "$RESULTS_DIR/capacity_forecast.json" \
+    --result-file "$CAPACITY_REPORT" \
     python "$ROOT/tools/capacity_intelligence.py" --csv "$CAPACITY_CSV" --metric-column value \
       --threshold "${CAPACITY_THRESHOLD:-80}" --capacity "${CAPACITY_VALUE:-100}" \
-      --forecast-intervals 24 --out "$RESULTS_DIR/capacity_forecast.json"
+      --forecast-intervals 24 --out "$CAPACITY_REPORT"
 else
-  skip_optional_module "capacity forecasting" "set CAPACITY_CSV to a timestamped real CSV"
+  run_module required "capacity forecasting" \
+    --result-file "$CAPACITY_REPORT" \
+    python "$ROOT/tools/capacity_intelligence.py" --prom http://localhost:9090 \
+      --lookback-hours "${CAPACITY_LOOKBACK_HOURS:-24}" \
+      --step-seconds "${CAPACITY_STEP_SECONDS:-60}" \
+      --forecast-intervals 24 --out "$CAPACITY_REPORT"
 fi
 
-run_module optional "SLO report" \
-  --result-file "$RESULTS_DIR/slo.json" \
+run_module required "SLO report" \
+  --result-file "$SLO_REPORT" \
   python "$ROOT/tools/slo_report.py" --prom http://localhost:9090 --days 30 \
-  --out "$RESULTS_DIR/slo.json"
+  --out "$SLO_REPORT"
 
 run_module required "health assessment" \
-  --result-file "$RESULTS_DIR/health.json" \
+  --result-file "$HEALTH_REPORT" \
   python "$ROOT/tools/health_assessment.py" --prom http://localhost:9090 \
-  --out "$RESULTS_DIR/health.json"
+  --readiness-report "$READINESS_REPORT" \
+  --capacity-report "$CAPACITY_REPORT" \
+  --slo-report "$SLO_REPORT" \
+  --out "$HEALTH_REPORT"
 
 if [[ -n "${AWS_REGION:-}" && -n "${EC2_INSTANCE_ID:-}" ]]; then
   run_module optional "EC2 CloudWatch read" \

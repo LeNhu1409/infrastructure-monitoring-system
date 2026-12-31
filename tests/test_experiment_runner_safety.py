@@ -210,6 +210,20 @@ class ExperimentRunnerSafetyTests(unittest.TestCase):
         self.assertIn("curl -fsS --max-time 2", runner)
         self.assertIn("TARGET_REACHABLE", runner)
 
+    def test_runner_passes_fresh_upstream_reports_to_integrated_health(self):
+        runner = RUNNER.read_text(encoding="utf-8")
+        for report_name in (
+            "READINESS_REPORT", "CAPACITY_REPORT", "SLO_REPORT", "HEALTH_REPORT"
+        ):
+            self.assertIn(f'${{RUN_ID}}-', runner)
+            self.assertIn(f'"${report_name}"', runner)
+        self.assertIn('--readiness-report "$READINESS_REPORT"', runner)
+        self.assertIn('--capacity-report "$CAPACITY_REPORT"', runner)
+        self.assertIn('--slo-report "$SLO_REPORT"', runner)
+        self.assertIn('run_module required "capacity forecasting"', runner)
+        self.assertIn('run_module required "SLO report"', runner)
+        self.assertIn("result status conflicts with exit code", runner)
+
     def test_manifest_records_timestamps_profiles_failures_and_services(self):
         with tempfile.TemporaryDirectory() as directory:
             manifest = Path(directory) / "manifest.json"

@@ -17,15 +17,17 @@ volume removal, container removal, or service stop. Existing volumes and running
 services are not cleaned up.
 
 1. Start Docker: `docker compose up -d`.
-2. Verify readiness: `python tools/prometheus_readiness.py --prom http://localhost:9090 --lookback-hours 24`.
+2. Verify readiness: `python tools/prometheus_readiness.py --prom http://localhost:9090 --lookback-hours 24 --minimum-coverage 0.95`.
 3. Run benchmark only on loopback: `bash scripts/run_all_experiments.sh`.
 4. Use `/` and Grafana dashboards for actual data; forecast and actual panels are separate.
 5. Inject a failure only in the local lab, record UTC timestamp, then run:
    `python tools/measure_alert_latency.py --alertname ServiceDown --failure-injected-at <UTC_TIMESTAMP>`.
 6. Configure Telegram credentials only outside Git and confirm `delivered: true` plus
    Telegram `ok: true` in `scenarios/results/telegram_events.jsonl`.
-7. Run SLO/health tools and copy their JSON outputs into the report only after successful
-   Prometheus queries.
+7. Generate completed Readiness, Capacity, and 30-day SLO JSON reports. Run Health
+   Assessment with `--readiness-report`, `--capacity-report`, and `--slo-report`;
+   running it without those inputs is metrics-only and cannot establish integrated
+   health. Insufficient history or failed queries must remain visible in the report.
 
 > Các chỗ có dấu `___` điền sau khi chạy kịch bản chính thức; không đọc số ước tính. Ngưỡng cảnh báo là mức đề xuất do nhóm nghiên cứu dựa trên đặc điểm môi trường lab, kết quả baseline và các kịch bản kiểm thử. Đây chưa phải ngưỡng tiêu chuẩn áp dụng chung cho môi trường production.
 

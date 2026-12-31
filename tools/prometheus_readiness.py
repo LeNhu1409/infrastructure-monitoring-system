@@ -18,6 +18,7 @@ REQUIRED_METRICS = {
     "disk": "node_filesystem_avail_bytes",
     "network": "node_network_receive_bytes_total",
 }
+QUERY_STEP_SECONDS = 3600
 
 
 def get_json(url):
@@ -36,8 +37,11 @@ def check_http(url):
         raise RuntimeError(f"Cannot reach {url}: {exc}") from exc
 
 
-def _metric_summary(series, minimum_samples, required_instances):
-    timestamps_by_instance = {}
+def _metric_summary(series, minimum_samples, required_instances, lookback_hours,
+                    minimum_coverage, step_seconds):
+    timestamps_by_instance = {
+        instance: set() for instance in required_instances
+    }
     zero_value_sample_count = 0
     invalid_value_count = 0
     for item in series:
@@ -45,17 +49,51 @@ def _metric_summary(series, minimum_samples, required_instances):
         timestamps_by_instance.setdefault(instance, set())
         for sample in item.get("values", []):
             try:
-                timestamp = str(sample[0])
+                timestamp = float(sample[0])
                 value = float(sample[1])
             except (TypeError, ValueError, IndexError):
                 invalid_value_count += 1
                 continue
-            if not math.isfinite(value):
+            if not math.isfinite(timestamp) or not math.isfinite(value):
                 invalid_value_count += 1
                 continue
             timestamps_by_instance[instance].add(timestamp)
             if value == 0:
                 zero_value_sample_count += 1
+
+    lookback_seconds = lookback_hours * 3600
+    expected_samples = math.ceil(lookback_seconds / step_seconds)
+    required_coverage_samples = math.ceil(expected_samples * minimum_coverage)
+    required_samples = max(minimum_samples, required_coverage_samples)
+    coverage_per_instance = {}
+    for instance in required_instances:
+        timestamps = timestamps_by_instance.get(instance, set())
+        sample_count = len(timestamps)
+        observed_span = (
+            max(timestamps) - min(timestamps) if sample_count >= 2 else 0.0
+        )
+        sample_coverage = min(1.0, sample_count / expected_samples)
+        time_span_coverage = min(1.0, observed_span / lookback_seconds)
+        if sample_count == 0:
+            instance_status = "missing"
+        elif (
+            sample_count < required_samples
+            or sample_coverage < minimum_coverage
+            or time_span_coverage < minimum_coverage
+        ):
+            instance_status = "insufficient_data"
+        else:
+            instance_status = "present"
+        coverage_per_instance[instance] = {
+            "status": instance_status,
+            "sample_count": sample_count,
+            "expected_samples": expected_samples,
+            "minimum_samples_required": required_samples,
+            "sample_coverage": sample_coverage,
+            "observed_span_seconds": observed_span,
+            "time_span_coverage": time_span_coverage,
+            "required_coverage": minimum_coverage,
+        }
 
     instance_sample_counts = {
         instance: len(timestamps_by_instance.get(instance, set()))
@@ -66,13 +104,32 @@ def _metric_summary(series, minimum_samples, required_instances):
             instance: len(timestamps)
             for instance, timestamps in timestamps_by_instance.items()
         }
+        coverage_per_instance = {
+            instance: {
+                "status": "missing" if not timestamps else "insufficient_data",
+                "sample_count": len(timestamps),
+                "expected_samples": expected_samples,
+                "minimum_samples_required": required_samples,
+                "sample_coverage": min(1.0, len(timestamps) / expected_samples),
+                "observed_span_seconds": (
+                    max(timestamps) - min(timestamps) if len(timestamps) >= 2 else 0.0
+                ),
+                "time_span_coverage": min(
+                    1.0,
+                    (max(timestamps) - min(timestamps)) / lookback_seconds
+                    if len(timestamps) >= 2 else 0.0,
+                ),
+                "required_coverage": minimum_coverage,
+            }
+            for instance, timestamps in timestamps_by_instance.items()
+        }
     sample_count = sum(instance_sample_counts.values())
     missing_instances = [
         instance for instance, count in instance_sample_counts.items() if count == 0
     ]
     insufficient_instances = [
         instance for instance, count in instance_sample_counts.items()
-        if 0 < count < minimum_samples
+        if count > 0 and coverage_per_instance[instance]["status"] == "insufficient_data"
     ]
     if sample_count == 0 or missing_instances:
         status = "missing"
@@ -85,16 +142,21 @@ def _metric_summary(series, minimum_samples, required_instances):
         "series_count": len(series),
         "sample_count": sample_count,
         "samples_per_instance": instance_sample_counts,
+        "coverage_per_instance": coverage_per_instance,
         "missing_instances": missing_instances,
         "insufficient_instances": insufficient_instances,
         "zero_value_sample_count": zero_value_sample_count,
         "invalid_value_count": invalid_value_count,
         "minimum_samples": minimum_samples,
+        "expected_samples_per_instance": expected_samples,
+        "required_samples_per_instance": required_samples,
+        "required_coverage": minimum_coverage,
     }
 
 
 def collect_readiness(prom, lookback_hours=24, minimum_samples=2,
-                      fetch_json=None, check_http_fn=None, now=None):
+                      fetch_json=None, check_http_fn=None, now=None,
+                      minimum_coverage=0.95):
     fetch_json = fetch_json or get_json
     check_http_fn = check_http_fn or check_http
     measured_at = datetime.now(timezone.utc).isoformat()
@@ -103,6 +165,8 @@ def collect_readiness(prom, lookback_hours=24, minimum_samples=2,
         "prometheus_url": prom,
         "lookback_hours": lookback_hours,
         "minimum_samples": minimum_samples,
+        "minimum_coverage": minimum_coverage,
+        "query_step_seconds": QUERY_STEP_SECONDS,
         "prometheus_reachable": False,
         "targets": [],
         "targets_down": [],
@@ -162,7 +226,7 @@ def collect_readiness(prom, lookback_hours=24, minimum_samples=2,
             "query": metric,
             "start": start,
             "end": end,
-            "step": "3600",
+            "step": str(QUERY_STEP_SECONDS),
         })
         try:
             data = fetch_json(url)
@@ -171,7 +235,8 @@ def collect_readiness(prom, lookback_hours=24, minimum_samples=2,
             if data.get("data", {}).get("resultType") != "matrix":
                 raise RuntimeError("Prometheus range query did not return a matrix")
             summary = _metric_summary(
-                data["data"]["result"], minimum_samples, node_instances
+                data["data"]["result"], minimum_samples, node_instances,
+                lookback_hours, minimum_coverage, QUERY_STEP_SECONDS,
             )
             report["metrics"][name] = summary
             if summary["status"] == "missing":
@@ -201,11 +266,17 @@ def main():
     parser.add_argument("--out", default="results/prometheus_readiness.json")
     parser.add_argument("--lookback-hours", type=float, default=24)
     parser.add_argument("--minimum-samples", type=int, default=2)
+    parser.add_argument("--minimum-coverage", type=float, default=0.95)
     args = parser.parse_args()
     if args.lookback_hours <= 0 or args.minimum_samples < 1:
         parser.error("--lookback-hours and --minimum-samples must be positive")
+    if not 0 < args.minimum_coverage <= 1:
+        parser.error("--minimum-coverage must be in (0, 1]")
 
-    report = collect_readiness(args.prom, args.lookback_hours, args.minimum_samples)
+    report = collect_readiness(
+        args.prom, args.lookback_hours, args.minimum_samples,
+        minimum_coverage=args.minimum_coverage,
+    )
     output = Path(args.out)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, indent=2), encoding="utf-8")

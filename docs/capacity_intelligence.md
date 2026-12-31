@@ -36,5 +36,9 @@ forecast, `insufficient_data` when any series lacks the required history, and
 `forecast: null`; no synthetic forecast is substituted. Exit codes are 0, 3,
 and 1 respectively.
 
+The experiment runner uses `CAPACITY_CSV` when configured; otherwise it queries
+Prometheus directly and writes a run-specific forecast report for integrated
+Health Assessment. It does not generate workload to fill missing history.
+
 Status: **implemented and unit-tested; live Prometheus/history not tested**.
 No live measurements are claimed.
