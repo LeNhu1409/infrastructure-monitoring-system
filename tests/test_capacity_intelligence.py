@@ -1,6 +1,7 @@
 import importlib.util
 import io
 import json
+import tempfile
 import unittest
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -67,6 +68,23 @@ class CapacityIntelligenceTests(unittest.TestCase):
                         "http://prom", "up", 100, 200, 15,
                         lambda _url, timeout: FakeResponse(payload),
                     )
+
+    def test_csv_series_reads_timestamp_column_as_alternative_input(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "cpu.csv"
+            path.write_text(
+                "timestamp,value\n"
+                "2026-01-01T00:00:00Z,10\n"
+                "2026-01-01T00:01:00Z,12\n",
+                encoding="utf-8",
+            )
+            samples, timestamp_column = CAPACITY.read_csv_series(path, "value")
+        self.assertEqual(timestamp_column, "timestamp")
+        points, interval, issues, quality_ok = CAPACITY.validate_samples(samples, 60)
+        self.assertTrue(quality_ok)
+        self.assertEqual(len(points), 2)
+        self.assertEqual(interval, 60)
+        self.assertEqual(issues["invalid_value_count"], 0)
 
     def test_validation_reports_nan_invalid_and_irregular_samples(self):
         samples = [
