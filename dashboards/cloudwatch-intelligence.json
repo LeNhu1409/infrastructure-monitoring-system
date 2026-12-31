@@ -1,0 +1,13 @@
+{
+  "annotations": {"list": []},
+  "editable": true,
+  "panels": [
+    {"type": "text", "title": "CloudWatch EC2 data source", "gridPos": {"h": 8, "w": 24, "x": 0, "y": 0},
+     "options": {"mode": "markdown", "content": "Run `tools/cloudwatch_ec2.py` with AWS_REGION and EC2_INSTANCE_ID. This dashboard contains no mock CloudWatch values."}}
+  ],
+  "schemaVersion": 39,
+  "tags": ["cloudwatch", "ec2"],
+  "title": "HKDN - EC2 CloudWatch",
+  "uid": "hkdn-cloudwatch",
+  "version": 1
+}

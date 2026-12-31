@@ -1,0 +1,18 @@
+{
+  "annotations": {"list": []},
+  "editable": true,
+  "graphTooltip": 1,
+  "panels": [
+    {"type": "timeseries", "title": "Actual CPU utilization", "gridPos": {"h": 9, "w": 12, "x": 0, "y": 0},
+     "datasource": {"type": "prometheus", "uid": "prometheus"},
+     "targets": [{"expr": "100 - avg by (host) (rate(node_cpu_seconds_total{job=\"node\",mode=\"idle\"}[5m])) * 100", "refId": "A"}]},
+    {"type": "stat", "title": "Forecast status", "gridPos": {"h": 9, "w": 12, "x": 12, "y": 0},
+     "options": {"reduceOptions": {"calcs": ["lastNotNull"], "values": false}},
+     "description": "Forecast is produced only from the capacity intelligence JSON; no synthetic forecast is drawn as live data."}
+  ],
+  "schemaVersion": 39,
+  "tags": ["capacity", "forecast"],
+  "title": "HKDN - Capacity Actual and Forecast",
+  "uid": "hkdn-capacity",
+  "version": 1
+}

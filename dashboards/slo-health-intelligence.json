@@ -1,0 +1,19 @@
+{
+  "annotations": {"list": []},
+  "editable": true,
+  "panels": [
+    {"type": "timeseries", "title": "Nginx probe availability (actual)", "gridPos": {"h": 9, "w": 12, "x": 0, "y": 0},
+     "datasource": {"type": "prometheus", "uid": "prometheus"},
+     "targets": [{"expr": "probe_success{job=\"blackbox-http\",service=\"nginx\"}", "refId": "A"}]},
+    {"type": "timeseries", "title": "API probe availability (actual)", "gridPos": {"h": 9, "w": 12, "x": 12, "y": 0},
+     "datasource": {"type": "prometheus", "uid": "prometheus"},
+     "targets": [{"expr": "probe_success{job=\"blackbox-http\",service=\"api\"}", "refId": "A"}]},
+    {"type": "stat", "title": "Health evidence", "gridPos": {"h": 8, "w": 24, "x": 0, "y": 9},
+     "description": "Healthy/Warning/Critical is written by tools/health_assessment.py from metric evidence."}
+  ],
+  "schemaVersion": 39,
+  "tags": ["slo", "health"],
+  "title": "HKDN - SLO and Health",
+  "uid": "hkdn-slo-health",
+  "version": 1
+}
