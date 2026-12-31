@@ -47,7 +47,7 @@ class ExperimentRunnerSafetyTests(unittest.TestCase):
         for trap in ("SIGINT", "SIGTERM", "SIGHUP"):
             self.assertIn(trap, runner)
         supervisor = (ROOT / "tools" / "process_supervisor.py").read_text(encoding="utf-8")
-        self.assertIn("stop_process_tree(process)", supervisor)
+        self.assertIn("stop_process_tree(process, job_handle=job_handle)", supervisor)
         self.assertIn("_capture_signal", supervisor)
 
     def test_interruption_stops_supervised_child_tree(self):
@@ -114,6 +114,32 @@ class ExperimentRunnerSafetyTests(unittest.TestCase):
                 capture_output=True, timeout=10,
             )
             self.assertIn("status=7", result.stdout)
+
+    @unittest.skipUnless(os.name == "nt", "MSYS path conversion is Windows-specific")
+    def test_supervisor_handles_msys_paths_and_preserves_child_status(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            log = root / "supervisor.log"
+            status_file = root / "supervisor.status"
+
+            def msys_path(path):
+                value = Path(path).resolve().as_posix()
+                drive, remainder = value[0].lower(), value[2:]
+                return f"/{drive}{remainder}"
+
+            command = [
+                sys.executable,
+                str(ROOT / "tools" / "process_supervisor.py"),
+                "--timeout", "5",
+                "--log", msys_path(log),
+                "--status-file", msys_path(status_file),
+                "--", msys_path(sys.executable), "-c", "import sys; sys.exit(7)",
+            ]
+            result = subprocess.run(
+                command, cwd=ROOT, text=True, capture_output=True, timeout=10,
+            )
+            self.assertEqual(result.returncode, 7, result.stderr)
+            self.assertEqual(status_file.read_text(encoding="ascii").strip(), "7")
 
     def test_required_runner_failure_is_not_reported_as_completed(self):
         if not self.bash:

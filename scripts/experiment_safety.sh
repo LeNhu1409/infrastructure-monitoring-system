@@ -14,15 +14,26 @@ run_with_timeout() {
   fi
 
   mkdir -p "$(dirname "$log_file")"
+  local status_file="${log_file}.status.$$.$RANDOM"
   python "$ROOT/tools/process_supervisor.py" \
-    --timeout "$timeout_seconds" --log "$log_file" -- "$@" &
+    --timeout "$timeout_seconds" --log "$log_file" \
+    --status-file "$status_file" -- "$@" &
   CHILD_PID=$!
 
-  local status
+  local status wait_status
   if wait "$CHILD_PID"; then
-    status=0
+    wait_status=0
   else
-    status=$?
+    wait_status=$?
+  fi
+  if [[ -f "$status_file" ]]; then
+    IFS= read -r status <"$status_file"
+    if [[ ! "$status" =~ ^[0-9]+$ ]] || (( status > 255 )); then
+      status="$wait_status"
+    fi
+    rm -f -- "$status_file"
+  else
+    status="$wait_status"
   fi
   CHILD_PID=""
 
