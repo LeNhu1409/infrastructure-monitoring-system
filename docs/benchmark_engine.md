@@ -64,11 +64,18 @@ Manual stop:
 - Press `Ctrl+C` or send `SIGTERM` to the runner process to terminate the active
   command. The process supervisor terminates the active command's process tree
   on timeout or interruption.
-- The runner never executes `docker compose down`, volume removal, container
-  removal, or service stop.
-- To stop any service that started because of the runner, inspect
-  `results/experiment_manifest.json` and stop only the listed
-  `newly_started_services` with `docker compose stop <service-name>`.
+- The runner snapshots Compose container IDs before startup, refuses to start
+  pre-existing stopped containers, and uses `docker compose up -d --no-recreate`.
+  Cleanup sends `docker stop` only to running container IDs absent from the
+  pre-run snapshot. It never removes containers or volumes and never stops
+  pre-existing container IDs.
+- Each run writes a separate manifest and runner log:
+  `results/<run-id>-experiment_manifest.json` and
+  `results/<run-id>-experiment_runner.log`. If cleanup fails, inspect the log
+  and verify the full container ID and Compose labels before any manual stop;
+  do not stop by service name, which could target a pre-existing container.
+  Stopped containers are retained (not removed); a later runner invocation
+  refuses any pre-existing stopped Compose container until it is reviewed.
 - Required-module failures stop the runner and leave the manifest failed.
   Optional modules without inputs are recorded as skipped; failed optional
   modules are recorded separately and result in

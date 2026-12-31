@@ -54,9 +54,11 @@ tính MAE/RMSE nếu không có held-out observations.
 
 ## VI. Telegram
 
-Delivery không được đánh dấu thành công nếu chỉ nhận được HTTP 200 từ
-Alertmanager. Chỉ Telegram response JSON có `ok: true` mới ghi
-`delivered: true` và notification latency.
+Relay chỉ ghi `relay_accepted: true` khi request hợp lệ đã được ghi nhận.
+`telegram_api_confirmed: true` yêu cầu Telegram API trả HTTP 200 cùng JSON
+`ok: true`; trường này không chứng minh người nhận đã nhìn thấy tin nhắn.
+`notification_latency_ms` hiện đo từ lúc relay nhận webhook đến phản hồi API,
+không bao gồm thời gian Alertmanager xếp hàng hoặc `group_wait`.
 
 ## VII. Kết luận
 

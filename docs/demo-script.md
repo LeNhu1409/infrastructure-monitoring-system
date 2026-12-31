@@ -4,17 +4,19 @@
 
 The runner accepts `OVERALL_EXECUTION_TIMEOUT_SECONDS` (default `600`, maximum
 `3600`). It records the start/end timestamps, pre/post Compose services,
-profile configurations, and failure reasons in `results/experiment_manifest.json`.
+profile configurations, and failure reasons in a run-specific
+`results/<run-id>-experiment_manifest.json`.
 Module records distinguish `completed`, `failed`, `skipped`, `insufficient_data`,
 and `stopped_by_safety`. The runner validates each module's result JSON as well
 as its process exit code. A required non-completed outcome fails the experiment;
 optional skips are listed separately, while optional failures and safety stops
 are not reported as an unqualified completion.
 
-Before workloads, the runner records running Compose services and waits for
-`http://127.0.0.1:8081/`. It uses `docker compose up -d` but never `docker compose down`,
-volume removal, container removal, or service stop. Existing volumes and running
-services are not cleaned up.
+Before workloads, the runner snapshots Compose container IDs and waits for
+`http://127.0.0.1:8081/`. It refuses pre-existing stopped containers, uses
+`docker compose up -d --no-recreate`, and stops only newly created running
+container IDs during cleanup. It does not remove containers or volumes, or stop
+container IDs that existed before the run.
 
 1. Start Docker: `docker compose up -d`.
 2. Verify readiness: `python tools/prometheus_readiness.py --prom http://localhost:9090 --lookback-hours 24 --minimum-coverage 0.95`.
@@ -22,8 +24,9 @@ services are not cleaned up.
 4. Use `/` and Grafana dashboards for actual data; forecast and actual panels are separate.
 5. Inject a failure only in the local lab, record UTC timestamp, then run:
    `python tools/measure_alert_latency.py --alertname ServiceDown --failure-injected-at <UTC_TIMESTAMP>`.
-6. Configure Telegram credentials only outside Git and confirm `delivered: true` plus
-   Telegram `ok: true` in `scenarios/results/telegram_events.jsonl`.
+6. Configure Telegram credentials only outside Git. A
+   `telegram_api_confirmed: true` event means Telegram's API accepted the send
+   request; it does not confirm that a recipient saw the message.
 7. Generate completed Readiness, Capacity, and 30-day SLO JSON reports. Run Health
    Assessment with `--readiness-report`, `--capacity-report`, and `--slo-report`;
    running it without those inputs is metrics-only and cannot establish integrated

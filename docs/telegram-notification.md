@@ -1,6 +1,10 @@
 # Gửi thông báo cảnh báo qua Telegram (tùy chọn)
 
-Alertmanager v0.27.0 hỗ trợ sẵn `telegram_configs` (các trường: `bot_token` hoặc `bot_token_file` (chỉ chọn một), `chat_id`, `parse_mode`, `send_resolved`, `message`). File mẫu: `config/alertmanager.telegram.example.yml`.
+Có hai cách tích hợp: Alertmanager gửi trực tiếp bằng `telegram_configs`
+(`config/alertmanager.telegram.example.yml`), hoặc dùng relay nội bộ đã xác thực
+với cấu hình mẫu `config/alertmanager.relay.example.yml`. Relay không publish
+cổng ra host; Alertmanager gọi `http://telegram-relay:8085/` trong Compose
+network và phải cung cấp Bearer shared secret.
 
 ## Profile tùy chọn và kiểm tra credential
 
@@ -9,10 +13,9 @@ Compose nội suy biến của mọi service trước khi lọc profile, nên kh
 `docker compose config --quiet` không cần Telegram credential; mật khẩu Grafana
 vẫn cần được cấu hình như bình thường.
 
-Khi bật relay bằng `--profile telegram`, command khởi động kiểm tra `TELEGRAM_CHAT_ID`
-và file token không rỗng trước khi chạy relay. Thiếu một trong hai sẽ in lỗi rõ
-ràng và thoát mã 2; Telegram relay chưa khởi động nên không thể gửi thông báo
-với cấu hình thiếu.
+Khi bật relay bằng `--profile telegram`, command khởi động kiểm tra
+`TELEGRAM_CHAT_ID`, `TELEGRAM_RELAY_SHARED_SECRET` và file token không rỗng
+trước khi chạy relay. Thiếu credential sẽ in lỗi rõ ràng và thoát mã 2.
 
 Kiểm tra cấu hình không bật Telegram:
 
@@ -23,34 +26,52 @@ docker compose config --quiet
 Sau khi đã cấu hình credentials thật, bật relay:
 
 ```bash
-docker compose --profile telegram up telegram-relay
+docker compose --profile telegram up -d telegram-relay
 ```
 
 `docker compose --profile telegram config --quiet` chỉ kiểm tra cấu hình; Compose
 không kiểm tra credential theo profile tại bước này. Guard được thực thi khi
 container relay khởi chạy.
 
-## Đo hai độ trễ
+## Cấu hình relay được xác thực
+
+1. Tạo `secrets/telegram_token` chứa bot token và
+   `secrets/telegram_relay_shared_secret` chứa một shared secret ngẫu nhiên.
+   Thư mục `secrets/` được ignore bởi Git.
+2. Trong `.env` cục bộ, đặt `TELEGRAM_CHAT_ID` và
+   `TELEGRAM_RELAY_SHARED_SECRET` bằng cùng giá trị với file shared secret.
+   Không commit `.env` hoặc bất kỳ file secret nào.
+3. Dùng `config/alertmanager.relay.example.yml` làm cấu hình Alertmanager cục bộ
+   (Compose mount `config/alertmanager.yml`); file credential bên trong phải là
+   `/etc/alertmanager/secrets/telegram_relay_shared_secret`.
+4. Bật `telegram-relay` bằng profile trên. Relay bind trong container network;
+   Compose không publish `8085` ra host. Shared secret bảo vệ webhook, nhưng
+   người có quyền truy cập Docker host vẫn có thể xem environment của container.
+
+## Đo độ trễ và trạng thái gửi
 
 1. **Detection latency:** ghi timestamp injection bằng chính kịch bản rồi chạy
    `python tools/measure_alert_latency.py --alertname ServiceDown --failure-injected-at <UTC_TIMESTAMP>`.
    Script ghi `detection_latency_seconds` sau khi Prometheus trả thấy `ALERTS ... alertstate="firing"`.
-2. **Notification latency:** relay Alertmanager ghi timestamp nhận webhook và timestamp
-   Telegram API trả về trong `scenarios/results/telegram_events.jsonl`.
-   Chỉ ghi `delivered: true` khi Telegram HTTP status là 200 và JSON có `"ok": true`.
+2. **Relay-to-API latency:** relay ghi thời điểm nhận webhook, phản hồi API và
+   `notification_latency_ms` trong `scenarios/results/telegram_events.jsonl`.
+   Đây là thời gian từ lúc relay nhận webhook đến phản hồi Telegram API, không
+   bao gồm thời gian Alertmanager xếp hàng hoặc `group_wait`.
+3. `relay_accepted: true` chỉ xác nhận request đã được relay chấp nhận/ghi nhận.
+   `telegram_api_confirmed: true` chỉ xác nhận HTTP 200 cùng JSON `"ok": true`
+   từ Telegram API. `recipient_visibility` luôn là `unconfirmed`; API không
+   chứng minh người nhận đã nhìn thấy tin nhắn.
 
-Khởi relay:
+Chạy relay độc lập trên host (chỉ để phát triển; cần đặt cả hai secret trong
+environment trước khi khởi chạy):
 
 ```bash
 TELEGRAM_BOT_TOKEN_FILE=secrets/telegram_token \
 TELEGRAM_CHAT_ID=-1001234567890 \
+TELEGRAM_RELAY_SHARED_SECRET="replace-with-a-random-local-secret" \
 TELEGRAM_EVENT_LOG=scenarios/results/telegram_events.jsonl \
 python tools/telegram_relay.py
 ```
-
-Alertmanager có thể gửi JSON webhook tới `http://host.docker.internal:8085/`
-trên Docker Desktop. Cấu hình receiver là phần riêng trên máy; không commit token
-hoặc chat ID thật.
 
 > Chỉ dùng **bot và nhóm Telegram test của nhóm**. Không commit token, không dùng kênh của VNPT.
 
@@ -63,22 +84,25 @@ hoặc chat ID thật.
 ```bash
 mkdir secrets
 echo "<TOKEN>" > secrets/telegram_token   # thư mục secrets/ đã nằm trong .gitignore
+echo "<RANDOM_SHARED_SECRET>" > secrets/telegram_relay_shared_secret
 ```
 
 ## 3. Bật cấu hình
-1. Sửa `chat_id` trong `config/alertmanager.telegram.example.yml`, rồi copy thành `config/alertmanager.yml` trên **máy của bạn** (đừng commit chat_id thật nếu nhóm không muốn công khai).
-2. Trong `docker-compose.yml`, ở service alertmanager thêm volume:
-   `- ./secrets:/etc/alertmanager/secrets:ro`
+1. Với relay, chọn cấu hình `config/alertmanager.relay.example.yml` cho Alertmanager cục bộ và đặt cùng shared secret trong `.env` và file credential.
+2. Với cấu hình Telegram native, sửa `chat_id` trong `config/alertmanager.telegram.example.yml`; dùng `bot_token_file` thay token literal.
 3. Kiểm tra cú pháp rồi nạp lại:
 ```bash
 docker compose exec alertmanager amtool check-config /etc/alertmanager/alertmanager.yml
 docker compose up -d alertmanager
 ```
-(Đường dẫn file cấu hình trong container tùy theo docker-compose của nhóm.)
 
 ## 4. Thử
-Chạy `bash scenarios/vm/03_service_down_vm.sh`: sẽ nhận tin CẢNH BÁO, và tin ĐÃ KHẮC PHỤC khi dịch vụ lên lại (sau `group_interval`). Chụp ảnh tin nhắn bỏ vào `scenarios/results/`.
+Chỉ sau khi đã chọn chủ động thử live trong lab, chạy
+`bash scenarios/vm/03_service_down_vm.sh`; xác nhận API phản hồi và kiểm tra
+thực tế nhóm Telegram test nếu cần chứng minh người nhận đã nhìn thấy tin.
 
 ## Lưu ý
 - Mất khoảng `group_wait` (10s) + thời gian `for:` mới có tin đầu tiên.
 - Lộ token: vào `@BotFather` chọn `/revoke` để cấp token mới.
+- Không expose relay ra Internet. Nếu request thất bại, kiểm tra status code và
+  event log; không suy luận người nhận đã thấy tin chỉ từ API confirmation.

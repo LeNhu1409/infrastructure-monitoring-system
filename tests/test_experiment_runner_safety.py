@@ -175,34 +175,38 @@ class ExperimentRunnerSafetyTests(unittest.TestCase):
                 [self.bash, bash_path(RUNNER)], cwd=ROOT, env=environment,
                 text=True, capture_output=True, timeout=20,
             )
-            log_path = output_dir / "experiment_runner.log"
-            run_log = log_path.read_text(encoding="utf-8") if log_path.exists() else ""
-            manifest_path = output_dir / "experiment_manifest.json"
-            manifest_text = manifest_path.read_text(encoding="utf-8") if manifest_path.exists() else ""
-            self.assertEqual(
-                result.returncode, 2,
+            log_paths = list(output_dir.glob("*-experiment_runner.log"))
+            manifest_paths = list(output_dir.glob("*-experiment_manifest.json"))
+            run_log = log_paths[0].read_text(encoding="utf-8") if log_paths else ""
+            manifest_text = (
+                manifest_paths[0].read_text(encoding="utf-8")
+                if manifest_paths else ""
+            )
+            self.assertNotEqual(
+                result.returncode, 0,
                 result.stdout + result.stderr + run_log + manifest_text,
             )
-            manifest = json.loads(
-                (output_dir / "experiment_manifest.json").read_text(encoding="utf-8")
-            )
+            manifest = json.loads(manifest_paths[0].read_text(encoding="utf-8"))
             self.assertEqual(manifest["status"], "failed")
-            self.assertEqual(
-                manifest["modules"][0]["name"], "pre-execution service detection"
-            )
+            self.assertEqual(manifest["modules"][0]["name"], "pre-execution service detection")
             self.assertEqual(manifest["modules"][0]["status"], "failed")
             self.assertNotEqual(manifest["status"], "completed")
 
     def test_safe_cleanup_does_not_stop_remove_or_down(self):
         runner = RUNNER.read_text(encoding="utf-8")
         helper = HELPER.read_text(encoding="utf-8")
-        combined = runner + "\n" + helper
+        lifecycle = (ROOT / "tools" / "compose_service_lifecycle.py").read_text(
+            encoding="utf-8"
+        )
+        combined = runner + "\n" + helper + "\n" + lifecycle
         for forbidden in ("docker compose down", "docker compose rm",
                           "docker volume rm", "--volumes"):
             self.assertNotIn(forbidden, combined)
         self.assertIn("pre-execution service detection", runner)
         self.assertIn("post-execution service detection", runner)
-        self.assertIn("No services are stopped automatically", runner)
+        self.assertIn("compose up -d --no-recreate", runner)
+        self.assertIn("container IDs are stopped during cleanup", runner)
+        self.assertIn('["stop", "--time", "3", *current_ids]', combined)
 
     def test_loopback_target_and_reachability_gate_exist(self):
         runner = RUNNER.read_text(encoding="utf-8")

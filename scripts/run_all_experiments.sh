@@ -10,18 +10,26 @@ OVERALL_EXECUTION_TIMEOUT_SECONDS="${OVERALL_EXECUTION_TIMEOUT_SECONDS:-600}"
 BENCHMARK_TARGET="http://127.0.0.1:8081/"
 DOCKER_CLI="${DOCKER_CLI:-docker}"
 RESULTS_DIR="${EXPERIMENT_RESULTS_DIR:-$ROOT/results}"
-MANIFEST="$RESULTS_DIR/experiment_manifest.json"
-RUN_LOG="$RESULTS_DIR/experiment_runner.log"
 CHILD_PID=""
+SERVICE_TRACKING_READY=0
 EXPERIMENT_FINISHED=0
+FINAL_STATUS=""
 OPTIONAL_FAILURES=()
 SKIPPED_MODULES=()
 OPTIONAL_SAFETY_STOP=0
 RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)-$$"
+MANIFEST="$RESULTS_DIR/${RUN_ID}-experiment_manifest.json"
+RUN_LOG="$RESULTS_DIR/${RUN_ID}-experiment_runner.log"
 READINESS_REPORT="$RESULTS_DIR/${RUN_ID}-prometheus_readiness.json"
 CAPACITY_REPORT="$RESULTS_DIR/${RUN_ID}-capacity_forecast.json"
 SLO_REPORT="$RESULTS_DIR/${RUN_ID}-slo.json"
 HEALTH_REPORT="$RESULTS_DIR/${RUN_ID}-health.json"
+BEFORE_SNAPSHOT="$RESULTS_DIR/${RUN_ID}-services-before.json"
+AFTER_SNAPSHOT="$RESULTS_DIR/${RUN_ID}-services-after.json"
+BEFORE_SERVICES="$RESULTS_DIR/${RUN_ID}-services-before.txt"
+AFTER_SERVICES="$RESULTS_DIR/${RUN_ID}-services-after.txt"
+COMPARISON_REPORT="$RESULTS_DIR/${RUN_ID}-benchmark_comparison.json"
+CLOUDWATCH_REPORT="$RESULTS_DIR/${RUN_ID}-cloudwatch_ec2.json"
 
 if [[ ! "$OVERALL_EXECUTION_TIMEOUT_SECONDS" =~ ^[0-9]+$ ]] ||
    (( OVERALL_EXECUTION_TIMEOUT_SECONDS < 1 || OVERALL_EXECUTION_TIMEOUT_SECONDS > 3600 )); then
@@ -72,14 +80,34 @@ stop_active_child() {
 finish_experiment() {
   local status="$1"
   local reason="$2"
+  local cleanup_status=0
   if [[ "$EXPERIMENT_FINISHED" -eq 0 ]]; then
     stop_active_child
+    if (( SERVICE_TRACKING_READY )); then
+      if run_with_timeout 30 "$RUN_LOG" "$MANIFEST" \
+        "cleanup runner-created Compose containers" \
+        python "$ROOT/tools/compose_service_lifecycle.py" cleanup \
+        --before-file "$BEFORE_SNAPSHOT"; then
+        SERVICE_TRACKING_READY=0
+        record_module "runner-created service cleanup" "completed" "no" "" || true
+      else
+        cleanup_status=$?
+        reason="${reason}; cleanup of runner-created containers failed (status $cleanup_status)"
+        record_module "runner-created service cleanup" "failed" "yes" \
+          "safe cleanup failed with status $cleanup_status" || true
+        if [[ "$status" == "completed" ||
+              "$status" == "completed_with_optional_failures" ]]; then
+          status="failed"
+        fi
+      fi
+    fi
     if [[ "$status" == "interrupted" ]]; then
       record_module "runner interruption" "failed" "yes" "$reason" || true
     fi
     python "$ROOT/tools/experiment_manifest.py" finish \
       --file "$MANIFEST" --status "$status" --reason "$reason" || true
     EXPERIMENT_FINISHED=1
+    FINAL_STATUS="$status"
   fi
 }
 
@@ -95,7 +123,7 @@ handle_signal() {
   local exit_code="$2"
   trap - INT TERM HUP
   finish_experiment "interrupted" "interrupted by $signal_name"
-  echo "Experiment interrupted by $signal_name. No Docker cleanup was performed." >&2
+  echo "Experiment interrupted by $signal_name. Safe cleanup of runner-created container IDs was attempted." >&2
   exit "$exit_code"
 }
 
@@ -261,14 +289,17 @@ skip_optional_module() {
   echo "Optional module skipped: $module_name ($reason)"
 }
 
-BEFORE_SERVICES="$RESULTS_DIR/services_before.txt"
-AFTER_SERVICES="$RESULTS_DIR/services_after.txt"
-
 run_module required "pre-execution service detection" \
-  python "$ROOT/tools/capture_compose_services.py" --output "$BEFORE_SERVICES"
-run_module required "docker compose up" "$DOCKER_CLI" compose up -d
+  python "$ROOT/tools/compose_service_lifecycle.py" snapshot \
+  --output "$BEFORE_SNAPSHOT" --services-output "$BEFORE_SERVICES" \
+  --require-running
+SERVICE_TRACKING_READY=1
+
+run_module required "docker compose up" \
+  "$DOCKER_CLI" compose up -d --no-recreate
 run_module required "post-execution service detection" \
-  python "$ROOT/tools/capture_compose_services.py" --output "$AFTER_SERVICES"
+  python "$ROOT/tools/compose_service_lifecycle.py" snapshot \
+  --output "$AFTER_SNAPSHOT" --services-output "$AFTER_SERVICES"
 
 python "$ROOT/tools/experiment_manifest.py" record-services \
   --file "$MANIFEST" \
@@ -317,9 +348,9 @@ for profile in step stress spike; do
 done
 
 run_module required "benchmark comparison" \
-  --result-file "$RESULTS_DIR/benchmark_comparison.json" \
+  --result-file "$COMPARISON_REPORT" \
   python "$ROOT/tools/compare_benchmarks.py" \
-  --directory "$RESULTS_DIR/benchmarks" --out "$RESULTS_DIR/benchmark_comparison.json"
+  --directory "$RESULTS_DIR/benchmarks" --out "$COMPARISON_REPORT"
 
 if [[ -n "${CAPACITY_CSV:-}" ]]; then
   run_module required "capacity forecasting" \
@@ -351,9 +382,9 @@ run_module required "health assessment" \
 
 if [[ -n "${AWS_REGION:-}" && -n "${EC2_INSTANCE_ID:-}" ]]; then
   run_module optional "EC2 CloudWatch read" \
-    --result-file "$RESULTS_DIR/cloudwatch_ec2.json" \
+    --result-file "$CLOUDWATCH_REPORT" \
     python "$ROOT/tools/cloudwatch_ec2.py" --region "$AWS_REGION" --instance-id "$EC2_INSTANCE_ID" \
-      --hours 24 --period 300 --out "$RESULTS_DIR/cloudwatch_ec2.json"
+      --hours 24 --period 300 --out "$CLOUDWATCH_REPORT"
 else
   skip_optional_module "EC2 CloudWatch read" "AWS_REGION and EC2_INSTANCE_ID are not both set"
 fi
@@ -368,17 +399,19 @@ else
   final_status="completed"
   final_reason="all required modules completed"
 fi
-python "$ROOT/tools/experiment_manifest.py" finish \
-  --file "$MANIFEST" --status "$final_status" --reason "$final_reason"
-EXPERIMENT_FINISHED=1
+finish_experiment "$final_status" "$final_reason"
+final_status="$FINAL_STATUS"
 echo "UTC end: $(date -u +%FT%TZ)"
 echo "Results: $RESULTS_DIR/"
 echo "To stop a benchmark manually, press Ctrl+C or send SIGTERM to this runner."
-echo "No services are stopped automatically. Stop only newly started services with:"
-echo "docker compose stop <newly_started_service_names>"
+echo "Only newly created running container IDs are stopped during cleanup; containers "
+echo "present before the run and Docker volumes are left untouched."
 if (( ${#SKIPPED_MODULES[@]} > 0 )); then
   echo "Skipped optional modules: ${SKIPPED_MODULES[*]}"
 fi
 if (( ${#OPTIONAL_FAILURES[@]} > 0 )); then
   echo "Failed optional modules: ${OPTIONAL_FAILURES[*]}" >&2
+fi
+if [[ "$final_status" == "failed" ]]; then
+  exit 1
 fi

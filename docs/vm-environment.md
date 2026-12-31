@@ -102,7 +102,11 @@ Chạy từ thư mục gốc repository bằng Bash (Git Bash hoặc WSL). Các 
 3. Ghi dữ liệu để mức sử dụng dung lượng đạt khoảng 92%.
 4. Xuất metric `hkdn_sim_disk_used_percent` qua Node Exporter Textfile Collector.
 5. Prometheus đánh giá alert `DiskSpaceLowSimulated`.
-6. Script xóa metric, unmount filesystem và xóa file image sau khi thử nghiệm.
+6. Helper chỉ cleanup tài nguyên có ownership record của chính lần chạy: fill
+   file, metric textfile, mount do image tạo, mountpoint, image và lock. Nếu path
+   đã tồn tại trước, ownership record sai/mất, hoặc mount source khác image,
+   cleanup dừng và giữ tài nguyên để kiểm tra thủ công; không tự chạy `rm` hay
+   `umount` để khắc phục.
 
 Đây là phép thử mô phỏng độc lập. Nó xác minh đường đi của metric Textfile Collector và alert `DiskSpaceLowSimulated`; **không chứng minh** luật `DiskSpaceLow` trên filesystem root `/` đã được kiểm thử thành công.
 

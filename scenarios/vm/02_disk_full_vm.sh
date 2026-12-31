@@ -2,69 +2,64 @@
 set -euo pipefail
 
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib_vm.sh"
+source "$_VM_LIB_DIR/disk_scenario_lifecycle.sh"
 
 VM="vm-db"
 DURATION="${1:-420}"
-MOUNT_POINT="/mnt/hkdn-small-disk"
-IMAGE="/tmp/hkdn-small-disk.img"
-METRIC_DIR="/var/lib/prometheus/node-exporter"
-METRIC_FILE="$METRIC_DIR/hkdn_disk.prom"
-
+REMOTE_SAFETY_HELPER="/vagrant/provision/disk_scenario_safety.py"
+RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)-$$-${RANDOM}${RANDOM}"
+OWNERSHIP_CONFIRMED=0
 DETECTED=0
+
+if ! [[ "$DURATION" =~ ^[0-9]+$ ]] || (( DURATION < 1 )); then
+  echo "Duration must be a positive number of seconds." >&2
+  exit 2
+fi
+
+cleanup_disk_resources() {
+  if (( OWNERSHIP_CONFIRMED )); then
+    vm_ssh "$VM" "sudo python3 $REMOTE_SAFETY_HELPER cleanup $RUN_ID"
+    OWNERSHIP_CONFIRMED=0
+  fi
+}
+
+scenario_install_cleanup_traps cleanup_disk_resources
 
 require_prometheus
 require_vm "$VM"
 
-cleanup() {
-    vm_ssh "$VM" "sudo rm -f $METRIC_FILE; sudo umount $MOUNT_POINT 2>/dev/null || true; sudo rmdir $MOUNT_POINT 2>/dev/null || true; sudo rm -f $IMAGE; true" >/dev/null 2>&1 || true
-}
+if ! vm_ssh "$VM" "sudo python3 $REMOTE_SAFETY_HELPER claim $RUN_ID"; then
+  echo "Disk scenario refused to claim resources; existing paths were left untouched." >&2
+  exit 1
+fi
+OWNERSHIP_CONFIRMED=1
 
-trap cleanup EXIT
+vm_ssh "$VM" "sudo python3 $REMOTE_SAFETY_HELPER prepare $RUN_ID"
 
-# Dá»n dá»¯ liá»‡u thá»­ nghiá»‡m cÅ©
-cleanup
-
-# Táº¡o á»• Ä‘Ä©a loop áº£o 200 MB
-vm_ssh "$VM" "sudo mkdir -p $MOUNT_POINT && sudo truncate -s 200M $IMAGE && sudo mkfs.ext4 -q -F -m 0 $IMAGE && sudo mount -o loop $IMAGE $MOUNT_POINT"
-
-# Chiáº¿m 92% dung lÆ°á»£ng á»• Ä‘Ä©a
-vm_ssh "$VM" "SIZE=\$(df --output=size -BM $MOUNT_POINT | tail -1 | tr -dc 0-9) && sudo fallocate -l \$(( SIZE * 92 / 100 ))M $MOUNT_POINT/fill.bin"
-
-# Ghi metric cho Node Exporter Textfile Collector
-vm_ssh "$VM" "PCT=\$(df --output=pcent $MOUNT_POINT | tail -1 | tr -dc 0-9) && echo hkdn_sim_disk_used_percent \$PCT | sudo tee $METRIC_FILE >/dev/null"
-
-# Kiá»ƒm tra metric Ä‘Ã£ Ä‘Æ°á»£c Node Exporter Ä‘á»c
 if ! vm_ssh "$VM" "curl -fsS http://localhost:9100/metrics | grep '^hkdn_sim_disk_used_percent '" >/dev/null; then
-    log_event "ERROR textfile_metric_not_visible vm=$VM"
-    exit 1
+  log_event "ERROR textfile_metric_not_visible vm=$VM"
+  exit 1
 fi
 
 START=$SECONDS
-
-log_event "INJECT scenario=disk_full vm=$VM mountpoint=$MOUNT_POINT duration=${DURATION}s"
+log_event "INJECT scenario=disk_full vm=$VM duration=${DURATION}s"
 
 if wait_for_alert DiskSpaceLowSimulated "$DURATION" "$START"; then
-    DETECTED=1
-else
-    DETECTED=0
+  DETECTED=1
 fi
 
-# Giá»¯ tÃ¬nh tráº¡ng giáº£ láº­p Ä‘á»§ thá»i gian
 REMAIN=$(( DURATION - (SECONDS - START) ))
-
 if (( REMAIN > 0 )); then
-    sleep "$REMAIN"
+  sleep "$REMAIN"
 fi
 
-# KhÃ´i phá»¥c á»• Ä‘Ä©a vÃ  xÃ³a metric
-cleanup
-
+cleanup_disk_resources
 log_event "RECOVER scenario=disk_full vm=$VM"
 
 if (( DETECTED )); then
-    wait_for_resolved DiskSpaceLowSimulated 300 || true
+  wait_for_resolved DiskSpaceLowSimulated 300 || true
 else
-    log_event "RESOLUTION_NOT_APPLICABLE alert=DiskSpaceLowSimulated reason=never_fired"
+  log_event "RESOLUTION_NOT_APPLICABLE alert=DiskSpaceLowSimulated reason=never_fired"
 fi
 
 log_event "DONE scenario=disk_full vm=$VM"

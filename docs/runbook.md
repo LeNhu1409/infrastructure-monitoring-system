@@ -192,7 +192,7 @@ vagrant ssh vm-app -c "journalctl -u hkdn-api -n 50 --no-pager"
   ```
 - **Thao tác xử lý khôi phục:**
   - **Với `DiskSpaceLow` (ổ thật):** Xác định thư mục/log phình to và nguyên nhân tăng dung lượng rồi mới dọn dẹp (ví dụ dọn log systemd an toàn); không xóa dữ liệu tùy tiện.
-  - **Với `DiskSpaceLowSimulated` (ổ giả lập):** Chạy/kiểm tra bước dọn dẹp của kịch bản `scenarios/vm/02_disk_full_vm.sh` để xóa tệp `/var/lib/prometheus/node-exporter/hkdn_disk.prom`, unmount `/mnt/hkdn-small-disk` và xóa tệp image 200 MB..
+  - **Với `DiskSpaceLowSimulated` (ổ giả lập):** Dùng cleanup ownership-checked của `scenarios/vm/02_disk_full_vm.sh`. Helper chỉ unmount và xóa đúng image, mountpoint, fill file, metric do lần chạy hiện tại ghi nhận; nếu không xác minh được ownership, helper dừng và giữ tài nguyên để kiểm tra thủ công. Không tự xóa file hoặc unmount khi helper báo lỗi.
 - **Tiêu chí đóng sự cố:** Tỷ lệ dùng `/` hoặc giá trị `hkdn_sim_disk_used_percent` giảm dưới 80%; cảnh báo chuyển `resolved`.
 - **Khả năng cảnh báo giả:** Metric giả lập `hkdn_disk.prom` còn sót lại sau khi kịch bản test bị ngắt giữa chừng, hoặc các filesystem ảo (`squashfs`, `tmpfs`, `loop`) bị đọc nhầm trên biểu đồ.
 

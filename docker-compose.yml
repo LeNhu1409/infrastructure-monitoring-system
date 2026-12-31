@@ -30,6 +30,7 @@ services:
       - --storage.path=/alertmanager
     volumes:
       - ./config/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./secrets:/etc/alertmanager/secrets:ro
       - alertmanager-data:/alertmanager
     ports:
       - "9093:9093"
@@ -107,6 +108,10 @@ services:
           echo "TELEGRAM_CHAT_ID is required when profile telegram is enabled" >&2
           exit 2
         fi
+        if [ -z "$$TELEGRAM_RELAY_SHARED_SECRET" ]; then
+          echo "TELEGRAM_RELAY_SHARED_SECRET is required when profile telegram is enabled" >&2
+          exit 2
+        fi
         if [ ! -s "$$TELEGRAM_BOT_TOKEN_FILE" ]; then
           echo "Telegram token file is missing or empty: $$TELEGRAM_BOT_TOKEN_FILE" >&2
           exit 2
@@ -120,9 +125,11 @@ services:
     environment:
       TELEGRAM_BOT_TOKEN_FILE: /app/secrets/telegram_token
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      TELEGRAM_RELAY_SHARED_SECRET: ${TELEGRAM_RELAY_SHARED_SECRET:-}
       TELEGRAM_EVENT_LOG: /app/scenarios/results/telegram_events.jsonl
-    ports:
-      - "8085:8085"
+      TELEGRAM_RELAY_BIND_ADDRESS: 0.0.0.0
+    expose:
+      - "8085"
     restart: unless-stopped
 
   # Dịch vụ mẫu bị giám sát; kịch bản "service down" sẽ dừng container này.
