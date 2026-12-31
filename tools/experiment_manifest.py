@@ -50,6 +50,13 @@ def main():
     failure.add_argument("--file", required=True)
     failure.add_argument("--reason", required=True)
 
+    module = sub.add_parser("record-module")
+    module.add_argument("--file", required=True)
+    module.add_argument("--name", required=True)
+    module.add_argument("--status", choices=("completed", "failed", "skipped"), required=True)
+    module.add_argument("--reason")
+    module.add_argument("--required", action="store_true")
+
     finish = sub.add_parser("finish")
     finish.add_argument("--file", required=True)
     finish.add_argument("--status", required=True)
@@ -70,7 +77,10 @@ def main():
             "newly_started_services": [],
             "service_detection_error": None,
             "profiles": [],
+            "modules": [],
             "failures": [],
+            "skipped_modules": [],
+            "optional_failures": [],
             "manual_stop_instructions": (
                 "Press Ctrl+C or send SIGTERM to stop benchmark process. "
                 "Newly started services are never stopped automatically; stop "
@@ -118,6 +128,28 @@ def main():
             "timestamp": utc_now(),
             "reason": args.reason,
         })
+        write_json(args.file, data)
+    elif args.command == "record-module":
+        data = read_json(args.file)
+        outcome = {
+            "name": args.name,
+            "status": args.status,
+            "required": args.required,
+            "timestamp": utc_now(),
+            "reason": args.reason,
+        }
+        data.setdefault("modules", []).append(outcome)
+        if args.status == "failed":
+            data.setdefault("failures", []).append({
+                "timestamp": outcome["timestamp"],
+                "module": args.name,
+                "required": args.required,
+                "reason": args.reason or f"{args.name} failed",
+            })
+            if not args.required:
+                data.setdefault("optional_failures", []).append(outcome)
+        elif args.status == "skipped":
+            data.setdefault("skipped_modules", []).append(outcome)
         write_json(args.file, data)
     elif args.command == "finish":
         data = read_json(args.file)

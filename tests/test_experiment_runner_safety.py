@@ -1,5 +1,9 @@
 import json
+import os
+import shutil
+import signal
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -12,27 +16,138 @@ HELPER = ROOT / "scripts" / "experiment_safety.sh"
 
 
 class ExperimentRunnerSafetyTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.bash = shutil.which("bash")
+
     def test_overall_timeout_is_configurable_and_bounded(self):
         runner = RUNNER.read_text(encoding="utf-8")
         self.assertIn("OVERALL_EXECUTION_TIMEOUT_SECONDS", runner)
         self.assertIn("3600", runner)
 
     def test_helper_times_out_a_running_command(self):
-        helper = HELPER.read_text(encoding="utf-8")
-        self.assertIn("TIMEOUT after ${timeout_seconds}s", helper)
-        self.assertIn("return 124", helper)
-        self.assertIn("kill -TERM \"$CHILD_PID\"", helper)
-        self.assertIn("kill -KILL \"$CHILD_PID\"", helper)
+        if not self.bash:
+            self.skipTest("Bash is required for experiment runner tests")
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "runner.log"
+            command = (
+                f'ROOT="{ROOT}"; source "{HELPER}"; '
+                f'run_with_timeout 1 "{log}" "" "timeout test" '
+                'bash -c "sleep 20 & wait"; echo status=$?'
+            )
+            result = subprocess.run(
+                [self.bash, "-c", command], cwd=ROOT, text=True,
+                capture_output=True, timeout=10,
+            )
+            self.assertIn("status=124", result.stdout)
+            self.assertIn("TIMEOUT after", log.read_text(encoding="utf-8"))
 
     def test_interruption_traps_and_child_termination_exist(self):
         runner = RUNNER.read_text(encoding="utf-8")
-        helper = HELPER.read_text(encoding="utf-8")
         for trap in ("SIGINT", "SIGTERM", "SIGHUP"):
             self.assertIn(trap, runner)
-        self.assertIn("kill -TERM \"$CHILD_PID\"", runner)
-        self.assertIn("kill -KILL \"$CHILD_PID\"", runner)
-        self.assertIn("kill -TERM \"$CHILD_PID\"", helper)
-        self.assertIn("kill -KILL \"$CHILD_PID\"", helper)
+        supervisor = (ROOT / "tools" / "process_supervisor.py").read_text(encoding="utf-8")
+        self.assertIn("stop_process_tree(process)", supervisor)
+        self.assertIn("_capture_signal", supervisor)
+
+    def test_interruption_stops_supervised_child_tree(self):
+        if not self.bash:
+            self.skipTest("Bash is required for experiment runner tests")
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "runner.log"
+            child_pid_path = Path(directory) / "child.pid"
+            command = [
+                sys.executable, str(ROOT / "tools" / "process_supervisor.py"),
+                "--timeout", "20", "--log", str(log), "--",
+                sys.executable, "-c",
+                "import os, pathlib, sys, time; pathlib.Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(30)",
+                str(child_pid_path),
+            ]
+            process = subprocess.Popen(
+                command,
+                cwd=ROOT,
+                creationflags=(
+                    subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
+                ),
+            )
+            deadline = time.time() + 5
+            try:
+                while not child_pid_path.exists() and time.time() < deadline:
+                    time.sleep(0.05)
+                self.assertTrue(child_pid_path.exists(), "supervised child did not start")
+                interrupt_signal = (
+                    signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM
+                )
+                process.send_signal(interrupt_signal)
+                expected_status = (
+                    128 + signal.SIGBREAK if os.name == "nt" else 143
+                )
+                self.assertEqual(process.wait(timeout=10), expected_status)
+                child_pid = int(child_pid_path.read_text(encoding="utf-8"))
+                deadline = time.time() + 3
+                while time.time() < deadline:
+                    try:
+                        os.kill(child_pid, 0)
+                    except OSError:
+                        break
+                    time.sleep(0.05)
+                else:
+                    self.fail(f"supervised child process {child_pid} survived interruption")
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                    process.wait(timeout=5)
+            self.assertIn("INTERRUPTED by signal", log.read_text(encoding="utf-8"))
+
+    def test_runner_preserves_nonzero_module_exit_status(self):
+        if not self.bash:
+            self.skipTest("Bash is required for experiment runner tests")
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "runner.log"
+            command = (
+                f'ROOT="{ROOT}"; source "{HELPER}"; '
+                f'run_with_timeout 5 "{log}" "" "failure test" '
+                'bash -c "exit 7"; echo status=$?'
+            )
+            result = subprocess.run(
+                [self.bash, "-c", command], cwd=ROOT, text=True,
+                capture_output=True, timeout=10,
+            )
+            self.assertIn("status=7", result.stdout)
+
+    def test_required_runner_failure_is_not_reported_as_completed(self):
+        if not self.bash:
+            self.skipTest("Bash is required for experiment runner tests")
+        with tempfile.TemporaryDirectory() as directory:
+            temporary = Path(directory)
+            output_dir = temporary / "results"
+            command = (
+                f'export DOCKER_CLI="{sys.executable}"; '
+                f'export EXPERIMENT_RESULTS_DIR="{output_dir.as_posix()}"; '
+                'export OVERALL_EXECUTION_TIMEOUT_SECONDS=30; '
+                f'bash "{RUNNER.as_posix()}"'
+            )
+            result = subprocess.run(
+                [self.bash, "-c", command], cwd=ROOT, text=True,
+                capture_output=True, timeout=20,
+            )
+            log_path = output_dir / "experiment_runner.log"
+            run_log = log_path.read_text(encoding="utf-8") if log_path.exists() else ""
+            manifest_path = output_dir / "experiment_manifest.json"
+            manifest_text = manifest_path.read_text(encoding="utf-8") if manifest_path.exists() else ""
+            self.assertEqual(
+                result.returncode, 2,
+                result.stdout + result.stderr + run_log + manifest_text,
+            )
+            manifest = json.loads(
+                (output_dir / "experiment_manifest.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(manifest["status"], "failed")
+            self.assertEqual(
+                manifest["modules"][0]["name"], "pre-execution service detection"
+            )
+            self.assertEqual(manifest["modules"][0]["status"], "failed")
+            self.assertNotEqual(manifest["status"], "completed")
 
     def test_safe_cleanup_does_not_stop_remove_or_down(self):
         runner = RUNNER.read_text(encoding="utf-8")
@@ -85,6 +200,28 @@ class ExperimentRunnerSafetyTests(unittest.TestCase):
             self.assertEqual(data["newly_started_services"], ["grafana"])
             self.assertEqual(data["profiles"][0]["name"], "step")
             self.assertEqual(data["failures"][0]["reason"], "test failure")
+
+    def test_manifest_distinguishes_optional_skips_and_failures(self):
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / "manifest.json"
+            subprocess.run([
+                "python", str(ROOT / "tools" / "experiment_manifest.py"),
+                "init", "--file", str(manifest), "--overall-timeout", "60",
+                "--benchmark-target", "http://127.0.0.1:8081/",
+            ], cwd=ROOT, check=True)
+            for name, status, reason in (
+                ("capacity", "skipped", "no CSV"),
+                ("SLO report", "failed", "Prometheus unavailable"),
+            ):
+                subprocess.run([
+                    "python", str(ROOT / "tools" / "experiment_manifest.py"),
+                    "record-module", "--file", str(manifest), "--name", name,
+                    "--status", status, "--reason", reason,
+                ], cwd=ROOT, check=True)
+            data = json.loads(manifest.read_text(encoding="utf-8"))
+            self.assertEqual(data["skipped_modules"][0]["name"], "capacity")
+            self.assertEqual(data["optional_failures"][0]["name"], "SLO report")
+            self.assertEqual(data["failures"][0]["required"], False)
 
 
 if __name__ == "__main__":

@@ -29,6 +29,12 @@ Compare at least two real records:
 python tools/compare_benchmarks.py --directory results/benchmarks --out results/benchmark_comparison.json
 ```
 
+The comparison orders runs by timestamp and reports absolute and percentage
+changes for throughput, latency percentiles, error rate, CPU, memory, and
+recovery time. Missing values remain explicitly unpaired; phase latency
+percentiles are operation-weighted summary estimates, not pooled request
+distributions.
+
 Safety is enforced:
 
 - loopback targets only
@@ -38,8 +44,9 @@ Safety is enforced:
 - automatic stop when observed CPU or memory reaches 95%
 - no disk exhaustion or AWS EC2 load testing
 
-Status: **implemented but not tested** in this environment. Docker Desktop is not
-running, so no live benchmark target or measured result is available.
+Status: **implemented and unit-tested; live benchmark not run**. Docker Desktop
+is not available in this environment, so no live target or measured result is
+claimed.
 
 When using `scripts/run_all_experiments.sh`, set an overall limit such as:
 
@@ -50,9 +57,14 @@ OVERALL_EXECUTION_TIMEOUT_SECONDS=600 bash scripts/run_all_experiments.sh
 Manual stop:
 
 - Press `Ctrl+C` or send `SIGTERM` to the runner process to terminate the active
-  command.
+  command. The process supervisor terminates the active command's process tree
+  on timeout or interruption.
 - The runner never executes `docker compose down`, volume removal, container
   removal, or service stop.
 - To stop any service that started because of the runner, inspect
   `results/experiment_manifest.json` and stop only the listed
   `newly_started_services` with `docker compose stop <service-name>`.
+- Required-module failures stop the runner and leave the manifest failed.
+  Optional modules without inputs are recorded as skipped; failed optional
+  modules are recorded separately and result in
+  `completed_with_optional_failures`, not an unqualified success.
