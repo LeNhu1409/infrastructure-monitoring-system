@@ -15,6 +15,13 @@ RUNNER = ROOT / "scripts" / "run_all_experiments.sh"
 HELPER = ROOT / "scripts" / "experiment_safety.sh"
 
 
+def bash_path(path):
+    value = Path(path).resolve().as_posix()
+    if os.name == "nt" and len(value) >= 3 and value[1:3] == ":/":
+        return f"/{value[0].lower()}{value[2:]}"
+    return value
+
+
 class ExperimentRunnerSafetyTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -30,17 +37,29 @@ class ExperimentRunnerSafetyTests(unittest.TestCase):
             self.skipTest("Bash is required for experiment runner tests")
         with tempfile.TemporaryDirectory() as directory:
             log = Path(directory) / "runner.log"
+            child_pid_path = Path(directory) / "child.pid"
+            child_code = (
+                "import subprocess, sys; "
+                "process = subprocess.Popen([sys.executable, '-c', "
+                "'import time; time.sleep(20)']); "
+                "open(sys.argv[1], 'w').write(str(process.pid)); process.wait()"
+            )
             command = (
-                f'ROOT="{ROOT}"; source "{HELPER}"; '
-                f'run_with_timeout 1 "{log}" "" "timeout test" '
-                'bash -c "sleep 20 & wait"; echo status=$?'
+                'ROOT="$1"; source "$2"; '
+                'run_with_timeout 3 "$3" "" "timeout test" '
+                '"$4" -c "$5" "$6"; echo status=$?'
             )
             result = subprocess.run(
-                [self.bash, "-c", command], cwd=ROOT, text=True,
+                [self.bash, "-c", command, "test", bash_path(ROOT),
+                 bash_path(HELPER), bash_path(log), bash_path(sys.executable),
+                 child_code, bash_path(child_pid_path)], cwd=ROOT, text=True,
                 capture_output=True, timeout=10,
             )
             self.assertIn("status=124", result.stdout)
             self.assertIn("TIMEOUT after", log.read_text(encoding="utf-8"))
+            child_pid = int(child_pid_path.read_text(encoding="utf-8"))
+            with self.assertRaises(OSError):
+                os.kill(child_pid, 0)
 
     def test_interruption_traps_and_child_termination_exist(self):
         runner = RUNNER.read_text(encoding="utf-8")
@@ -105,12 +124,13 @@ class ExperimentRunnerSafetyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             log = Path(directory) / "runner.log"
             command = (
-                f'ROOT="{ROOT}"; source "{HELPER}"; '
-                f'run_with_timeout 5 "{log}" "" "failure test" '
+                'ROOT="$1"; source "$2"; '
+                'run_with_timeout 5 "$3" "" "failure test" '
                 'bash -c "exit 7"; echo status=$?'
             )
             result = subprocess.run(
-                [self.bash, "-c", command], cwd=ROOT, text=True,
+                [self.bash, "-c", command, "test", bash_path(ROOT),
+                 bash_path(HELPER), bash_path(log)], cwd=ROOT, text=True,
                 capture_output=True, timeout=10,
             )
             self.assertIn("status=7", result.stdout)
@@ -147,15 +167,13 @@ class ExperimentRunnerSafetyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             temporary = Path(directory)
             output_dir = temporary / "results"
-            command = (
-                f'export DOCKER_CLI="{sys.executable}"; '
-                f'export EXPERIMENT_RESULTS_DIR="{output_dir.as_posix()}"; '
-                'export OVERALL_EXECUTION_TIMEOUT_SECONDS=30; '
-                f'bash "{RUNNER.as_posix()}"'
-            )
+            environment = os.environ.copy()
+            environment["DOCKER_CLI"] = sys.executable
+            environment["EXPERIMENT_RESULTS_DIR"] = bash_path(output_dir)
+            environment["OVERALL_EXECUTION_TIMEOUT_SECONDS"] = "30"
             result = subprocess.run(
-                [self.bash, "-c", command], cwd=ROOT, text=True,
-                capture_output=True, timeout=20,
+                [self.bash, bash_path(RUNNER)], cwd=ROOT, env=environment,
+                text=True, capture_output=True, timeout=20,
             )
             log_path = output_dir / "experiment_runner.log"
             run_log = log_path.read_text(encoding="utf-8") if log_path.exists() else ""

@@ -1,5 +1,17 @@
 #!/usr/bin/env bash
 
+normalize_path() {
+  local path="$1"
+  if [[ "$path" =~ ^[A-Za-z]:[/\\] ]] && command -v cygpath >/dev/null 2>&1; then
+    cygpath -u "$path"
+  else
+    printf '%s\n' "$path"
+  fi
+}
+
+# Tests and callers may source this helper with a native Windows ROOT value.
+ROOT="$(normalize_path "$ROOT")"
+
 # Execute one bounded command; the supervisor owns timeout and process-tree cleanup.
 run_with_timeout() {
   local timeout_seconds="$1"
@@ -13,6 +25,7 @@ run_with_timeout() {
     return 2
   fi
 
+  log_file="$(normalize_path "$log_file")"
   mkdir -p "$(dirname "$log_file")"
   local status_file="${log_file}.status.$$.$RANDOM"
   python "$ROOT/tools/process_supervisor.py" \
