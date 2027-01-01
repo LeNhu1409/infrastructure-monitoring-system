@@ -28,7 +28,18 @@ run_with_timeout() {
   log_file="$(normalize_path "$log_file")"
   mkdir -p "$(dirname "$log_file")"
   local status_file="${log_file}.status.$$.$RANDOM"
-  python "$ROOT/tools/process_supervisor.py" \
+  local python_bin
+
+  if command -v python3 >/dev/null 2>&1; then
+    python_bin="python3"
+  elif command -v python >/dev/null 2>&1; then
+    python_bin="python"
+  else
+    echo "ERROR: Python interpreter not found." >&2
+    return 127
+  fi
+
+  "$python_bin" "$ROOT/tools/process_supervisor.py" \
     --timeout "$timeout_seconds" --log "$log_file" \
     --status-file "$status_file" -- "$@" &
   CHILD_PID=$!
