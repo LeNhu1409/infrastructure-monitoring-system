@@ -65,6 +65,11 @@
                 <strong id="completed-count">--</strong>
                 <small>Scenario finished</small>
             </article>
+            <article class="overview-card orange">
+                <div class="overview-top"><span>AMBIGUOUS</span><b>!</b></div>
+                <strong id="ambiguous-count">--</strong>
+                <small>Events cannot be correlated reliably</small>
+            </article>
             <article class="overview-card red">
                 <div class="overview-top"><span>INCOMPLETE</span><b>!</b></div>
                 <strong id="incomplete-count">--</strong>
@@ -95,9 +100,11 @@
                         <option value="disk">Disk Full</option>
                         <option value="service">Service Down</option>
                     </select>
+
                     <select id="status-filter">
                         <option value="all">All statuses</option>
                         <option value="completed">Completed</option>
+                        <option value="ambiguous">Ambiguous</option>
                         <option value="running">Running</option>
                         <option value="incomplete">Incomplete</option>
                     </select>

@@ -1576,3 +1576,34 @@ body::after {
         width: 100%;
     }
 }
+    /* Live Event Stream */
+    .event-list {
+        display: flex;
+        flex-direction: column;
+        max-height: 420px;
+        overflow-y: auto;
+        overflow-x: hidden;
+        overscroll-behavior: contain;
+        scroll-behavior: smooth;
+    }
+
+    .event-item {
+        flex-shrink: 0;
+        animation: eventSlideIn 0.45s ease-out both;
+    }
+
+    .event-item.event-new {
+        border-left: 2px solid var(--blue);
+        padding-left: 10px;
+    }
+
+    @keyframes eventSlideIn {
+        from {
+            opacity: 0;
+            transform: translateY(-12px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }

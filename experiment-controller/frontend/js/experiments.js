@@ -60,83 +60,49 @@ function classifyEvent(message) {
     return "other";
 }
 
-function buildExperiments(events) {
-    const ordered = [...events].sort(
-        (a, b) => new Date(a.timestamp) - new Date(b.timestamp)
-    );
+function buildExperiments(records) {
+    return records.map(item => {
+        const events = Array.isArray(item.events) ? item.events : [];
 
-    const records = [];
-    let current = null;
+        const recoveryEvent = events.find(event =>
+            (event.message || "").startsWith("RECOVER ")
+        );
 
-    for (const event of ordered) {
-        const message = event.message || "";
-        const type = classifyEvent(message);
+        const error = events.some(event =>
+            (event.message || "").startsWith("ERROR ")
+        );
 
-        if (type === "inject") {
-            const scenario = getScenarioInfo(message);
+        const duration = item.duration_seconds;
 
-            current = {
-                id: event.timestamp + "_" + scenario.id,
-                scenarioId: scenario.id,
-                scenarioName: scenario.name,
-                target: getField(message, "vm") || "--",
-                injectionTime: event.timestamp,
-                duration: getField(message, "duration") || "--",
-                alert: null,
-                detectionTime: null,
-                recoveryTime: null,
-                resolveTime: null,
-                events: [event],
-                status: "incomplete",
-                detected: false,
-                resolved: false,
-                completed: false,
-                error: false
-            };
+        return {
+            id: item.id,
+            scenarioId: item.scenario_id,
+            scenarioName: item.scenario,
+            target: item.target || "--",
+            injectionTime: item.injection_time,
+            duration: duration != null ? duration + "s" : "--",
+            alert: item.alert || null,
 
-            records.push(current);
-            continue;
-        }
+            detectionTime: item.detected
+                ? (item.detection_latency_seconds != null
+                    ? item.detection_latency_seconds + "s"
+                    : "--")
+                : (item.not_detected ? "Not detected" : null),
 
-        if (!current) continue;
+            recoveryTime: recoveryEvent ? recoveryEvent.timestamp : null,
 
-        current.events.push(event);
+            resolveTime: item.recovery_latency_seconds != null
+                ? item.recovery_latency_seconds + "s"
+                : null,
 
-        switch (type) {
-            case "detected":
-                current.detected = true;
-                current.detectionTime =
-                    getField(message, "detection_time") || "--";
-                current.alert = getField(message, "alert");
-                break;
-
-            case "not_detected":
-                current.detectionTime = "Not detected";
-                current.alert = getField(message, "alert");
-                break;
-
-            case "recover":
-                current.recoveryTime = event.timestamp;
-                break;
-
-            case "resolved":
-                current.resolved = true;
-                current.resolveTime =
-                    getField(message, "resolve_time") || "--";
-                current.alert = getField(message, "alert");
-                break;
-
-            case "done":
-                current.completed = true;
-                break;
-
-            case "error":
-                current.error = true;
-                break;
-        }
-    }
-
-    return records.reverse();
+            events,
+            status: item.status,
+            detected: item.detected,
+            resolved: item.resolved,
+            completed: item.completed,
+            error
+        };
+    });
 }
 
 function syncActiveExperiment(statusData) {
@@ -208,24 +174,30 @@ function statusLabel(status) {
     return {
         completed: "COMPLETED",
         running: "RUNNING",
-        incomplete: "INCOMPLETE"
+        incomplete: "INCOMPLETE",
+        ambiguous: "AMBIGUOUS"
     }[status] || "UNKNOWN";
 }
 
 function renderOverview() {
-    $("total-count").textContent = String(experiments.length).padStart(2, "0");
+    $("total-count").textContent =
+        String(experiments.length).padStart(2, "0");
 
-    $("completed-count").textContent = String(
-        experiments.filter(item => item.status === "completed").length
-    ).padStart(2, "0");
+    $("completed-count").textContent =
+        String(experiments.filter(item => item.status === "completed").length)
+            .padStart(2, "0");
 
-    $("incomplete-count").textContent = String(
-        experiments.filter(item => item.status === "incomplete").length
-    ).padStart(2, "0");
+    $("ambiguous-count").textContent =
+        String(experiments.filter(item => item.status === "ambiguous").length)
+            .padStart(2, "0");
 
-    $("running-count").textContent = String(
-        experiments.filter(item => item.status === "running").length
-    ).padStart(2, "0");
+    $("incomplete-count").textContent =
+        String(experiments.filter(item => item.status === "incomplete").length)
+            .padStart(2, "0");
+
+    $("running-count").textContent =
+        String(experiments.filter(item => item.status === "running").length)
+            .padStart(2, "0");
 }
 
 function renderTable() {
@@ -483,13 +455,16 @@ async function refresh() {
     button.disabled = true;
 
     try {
-        const [statusData, eventsData] = await Promise.all([
-            fetchJSON(API_BASE + "/status"),
-            fetchJSON(API_BASE + "/experiments/events")
-        ]);
+        const statusData = await fetchJSON(API_BASE + "/status");
+
+        const recordsData = await fetchJSON(
+            API_BASE + "/experiments/records"
+        );
 
         experiments = buildExperiments(
-            Array.isArray(eventsData.events) ? eventsData.events : []
+            Array.isArray(recordsData.experiments)
+                ? recordsData.experiments
+                : []
         );
 
         activeExperiment = null;

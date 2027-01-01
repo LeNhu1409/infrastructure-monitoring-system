@@ -38,11 +38,13 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/monitoring":
                 self._send(200, get_monitoring())
             elif path == "/api/experiments/events":
-                self._send(200, {"events": read_events()})
+                self._send(200, {"events": read_events(500)})
             elif path == "/api/experiments/results":
                 self._send(200, get_latest_result())
             elif path == "/api/experiments/evaluation":
                 self._send(200, get_evaluation())
+            elif path == "/api/experiments/records":
+                self._send(200, {"experiments": get_evaluation()["experiments"]})
             elif path == "/api/health":
                 self._send(200, {"status": "ok"})
             else:

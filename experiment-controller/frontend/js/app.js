@@ -8,14 +8,18 @@ const scenarioNames = {
 
 let polling = false;
 
+let knownEventKeys = new Set();
+
 function addEvent(message, timestamp = null) {
     const list = document.getElementById("event-list");
     if (!list) return;
 
-    if (list.querySelector(".empty-state")) list.innerHTML = "";
+    if (list.querySelector(".empty-state")) {
+        list.innerHTML = "";
+    }
 
     const item = document.createElement("div");
-    item.className = "event-item";
+    item.className = "event-item event-new";
 
     const time = document.createElement("span");
     time.className = "event-time";
@@ -28,7 +32,22 @@ function addEvent(message, timestamp = null) {
     content.textContent = message;
 
     item.append(time, content);
-    list.append(item);
+
+    // API trả event mới nhất trước, nên đưa event mới lên đầu.
+    list.prepend(item);
+
+    // Tự cuộn về event mới.
+    list.scrollTo({
+        top: 0,
+        behavior: "smooth"
+    });
+
+    // Giới hạn số event hiển thị.
+    while (list.children.length > 40) {
+        list.lastElementChild.remove();
+    }
+
+    setTimeout(() => item.classList.remove("event-new"), 1200);
 }
 
 async function request(path, options = {}) {
@@ -311,22 +330,64 @@ async function refreshEvents() {
 
     renderExecutionTimeline(data.events, currentExperiment);
 
-    const wasAtTop = list.scrollTop <= 20;
-    const previousScrollTop = list.scrollTop;
-
-    list.innerHTML = "";
-
     if (!data.events.length) {
-        list.innerHTML =
-            '<div class="empty-state">No experiment events recorded yet.</div>';
+        if (
+            knownEventKeys.size === 0 &&
+            !list.querySelector(".empty-state")
+        ) {
+            list.innerHTML =
+                '<div class="empty-state">No experiment events recorded yet.</div>';
+        }
         return;
     }
 
-    data.events.slice(0, 40).forEach(event => {
-        addEvent(event.message, event.timestamp);
-    });
+    // API trả newest-first, đảo lại để xử lý theo thứ tự thời gian.
+    const orderedEvents = [...data.events].reverse();
 
-    list.scrollTop = wasAtTop ? 0 : previousScrollTop;
+    // Lần tải đầu: đánh dấu toàn bộ lịch sử là đã biết.
+    if (knownEventKeys.size === 0) {
+        list.innerHTML = "";
+
+        orderedEvents.forEach(event => {
+            knownEventKeys.add(event.timestamp + "|" + event.message);
+        });
+
+        // Chỉ hiển thị 40 event gần nhất, không phát animation.
+        orderedEvents.slice(-40).reverse().forEach(event => {
+            const item = document.createElement("div");
+            item.className = "event-item";
+
+            const time = document.createElement("span");
+            time.className = "event-time";
+            time.textContent = new Date(event.timestamp).toLocaleTimeString();
+
+            const content = document.createElement("span");
+            content.className = "event-message";
+            content.textContent = event.message;
+
+            item.append(time, content);
+            list.append(item);
+        });
+
+        return;
+    }
+
+    // Chỉ xử lý event thực sự mới.
+    const newEvents = orderedEvents.filter(event =>
+        !knownEventKeys.has(event.timestamp + "|" + event.message)
+    );
+
+    for (const event of newEvents) {
+        const key = event.timestamp + "|" + event.message;
+
+        if (knownEventKeys.has(key)) continue;
+
+        knownEventKeys.add(key);
+        addEvent(event.message, event.timestamp);
+
+        // Chậm hơn: đợi 2 giây mới hiển thị event tiếp theo.
+        await new Promise(resolve => setTimeout(resolve, 2000));
+    }
 }
 
 async function refreshResults() {
