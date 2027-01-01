@@ -143,24 +143,43 @@ def _send_tree_signal(process, signum, job_handle=None):
 
 
 def stop_process_tree(process, grace_seconds=90.0, job_handle=None):
-    """Gracefully stop the main command before force-stopping its process tree."""
-    if process.poll() is not None:
-        return
+    """Stop the complete process tree and reap the supervised process."""
 
-    # Signal only the main process first, allowing its shell traps to run.
-    try:
-        process.send_signal(signal.SIGTERM)
-    except ProcessLookupError:
-        return
+    if os.name == "nt":
+        if process.poll() is not None:
+            return
 
-    deadline = time.monotonic() + grace_seconds
+        try:
+            process.send_signal(signal.SIGTERM)
+        except ProcessLookupError:
+            return
 
-    while process.poll() is None and time.monotonic() < deadline:
-        time.sleep(0.1)
+        deadline = time.monotonic() + grace_seconds
 
-    # If cleanup did not finish, force-stop remaining processes.
-    if process.poll() is None:
-        _send_tree_signal(process, signal.SIGKILL, job_handle)
+        while process.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.1)
+
+        if process.poll() is None:
+            _send_tree_signal(process, signal.SIGKILL, job_handle)
+
+    else:
+        # Send SIGTERM to the entire process group, not only its leader.
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+
+        deadline = time.monotonic() + grace_seconds
+
+        while process.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.1)
+
+        # The group leader may have exited while descendants are still alive.
+        # Always force-clean the group after the grace period or leader exit.
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
 
     try:
         process.wait(timeout=5)
