@@ -1397,3 +1397,182 @@ body::after {
         #352d29
     );
 }
+
+/* =========================================
+   SHARED APPLICATION SIDEBAR
+   Scenario Controller
+========================================= */
+
+.app-shell {
+    display: flex;
+    min-height: 100vh;
+    width: 100%;
+}
+
+.sidebar {
+    width: 252px;
+    min-height: 100vh;
+    flex-shrink: 0;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    background: #0d1627;
+    border-right: 1px solid #1e2b40;
+    padding: 25px 15px;
+    display: flex;
+    flex-direction: column;
+    z-index: 10;
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 8px 42px;
+}
+
+.brand-mark {
+    width: 43px;
+    height: 43px;
+    flex-shrink: 0;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    background: #203a5e;
+    color: #b9d7ff;
+    font-weight: 800;
+}
+
+.brand strong,
+.brand small,
+.sidebar-bottom strong,
+.sidebar-bottom small {
+    display: block;
+}
+
+.brand strong {
+    font-size: 12px;
+    letter-spacing: .5px;
+    color: #e8eef8;
+}
+
+.brand small,
+.sidebar-bottom small {
+    color: #8798b2;
+    font-size: 10px;
+    margin-top: 5px;
+}
+
+.nav-label {
+    color: #8297b5;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+    padding: 0 10px 17px;
+}
+
+.nav-link {
+    text-decoration: none;
+    color: #9caec7;
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    padding: 14px;
+    margin-bottom: 7px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    font-size: 13px;
+    transition: .2s;
+}
+
+.nav-link:hover,
+.nav-link.active {
+    color: #e9f2ff;
+    background: #1a2b46;
+    border-color: #2b4568;
+}
+
+.nav-link.active {
+    box-shadow: inset 3px 0 #68a5ff;
+}
+
+.nav-symbol {
+    width: 22px;
+    flex-shrink: 0;
+    text-align: center;
+    font-size: 17px;
+}
+
+.sidebar-bottom {
+    margin-top: auto;
+    padding: 18px 10px 0;
+    border-top: 1px solid #263650;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.connection-dot {
+    width: 7px;
+    height: 7px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: #48c99a;
+}
+
+/* Main content area */
+
+.main-content {
+    flex: 1;
+    min-width: 0;
+}
+
+.container {
+    width: 100%;
+    max-width: 1600px;
+    margin: 0 auto;
+    padding: 14px 18px 25px;
+}
+
+/* Sidebar responsive */
+
+@media (max-width: 900px) {
+    .sidebar {
+        width: 205px;
+        padding: 22px 12px;
+    }
+
+    .container {
+        padding: 14px;
+    }
+}
+
+@media (max-width: 650px) {
+    .app-shell {
+        display: block;
+    }
+
+    .sidebar {
+        position: relative;
+        width: 100%;
+        height: auto;
+        min-height: auto;
+        padding: 15px;
+    }
+
+    .brand {
+        padding-bottom: 20px;
+    }
+
+    .sidebar-bottom {
+        display: none;
+    }
+
+    .nav-link {
+        padding: 11px 12px;
+    }
+
+    .main-content {
+        width: 100%;
+    }
+}

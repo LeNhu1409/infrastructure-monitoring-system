@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Evaluation & Results | Infrastructure Monitoring</title>
+    <link rel="stylesheet" href="css/evaluation.css">
+    <script src="js/evaluation.js" defer></script>
+</head>
+<body>
+<div class="app-shell">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-mark">IM</div>
+            <div>
+                <strong>INFRASTRUCTURE</strong>
+                <small>MONITORING SYSTEM</small>
+            </div>
+        </div>
+
+        <div class="nav-label">WORKSPACE</div>
+        <a class="nav-link" href="index.html">
+            <span class="nav-symbol">⌘</span>
+            Scenario Controller
+        </a>
+        <a class="nav-link" href="experiments.html">
+            <span class="nav-symbol">▤</span>
+            Experiment Manager
+        </a>
+        <a class="nav-link active" href="evaluation.html">
+            <span class="nav-symbol">◫</span>
+            Evaluation & Results
+        </a>
+
+        <div class="sidebar-bottom">
+            <span class="connection-dot"></span>
+            <div>
+                <strong>LOCAL LAB</strong>
+                <small>Experiment environment</small>
+            </div>
+        </div>
+    </aside>
+
+    <main class="main-content">
+        <header class="topbar">
+            <div>
+                <div class="breadcrumb">WORKSPACE / EVALUATION</div>
+                <h1>Evaluation & Results</h1>
+                <p>Measure detection performance, recovery latency and experiment reliability.</p>
+            </div>
+            <div class="top-actions">
+                <span class="live-indicator"><i></i> LIVE DATA</span>
+                <button id="refresh-button" class="refresh-button">↻ Refresh</button>
+            </div>
+        </header>
+
+        <section class="overview-grid">
+            <article class="overview-card">
+                <div class="overview-top"><span>TOTAL EXPERIMENTS</span><b>Σ</b></div>
+                <strong id="total-experiments">--</strong>
+                <small>All recorded experiment runs</small>
+            </article>
+
+            <article class="overview-card green">
+                <div class="overview-top"><span>DETECTION RATE</span><b>%</b></div>
+                <strong id="detection-rate">--</strong>
+                <small id="detection-sample">Evaluated experiments</small>
+            </article>
+
+            <article class="overview-card blue">
+                <div class="overview-top"><span>AVG. DETECTION LATENCY</span><b>◷</b></div>
+                <strong id="detection-latency">--</strong>
+                <small>Seconds to detect an injected fault</small>
+            </article>
+
+            <article class="overview-card amber">
+                <div class="overview-top"><span>AVG. RECOVERY LATENCY</span><b>↻</b></div>
+                <strong id="recovery-latency">--</strong>
+                <small>Seconds from recovery to resolution</small>
+            </article>
+        </section>
+
+        <section class="comparison-panel panel">
+            <div class="panel-heading">
+                <div>
+                    <span class="eyebrow">PERFORMANCE ANALYSIS</span>
+                    <h2>Scenario Comparison</h2>
+                    <p>Detection effectiveness and response time by failure scenario.</p>
+                </div>
+            </div>
+
+            <div id="scenario-comparison" class="scenario-grid">
+                <div class="empty-cell">Loading scenario metrics...</div>
+            </div>
+        </section>
+
+        <section class="results-panel panel">
+            <div class="panel-heading results-heading">
+                <div>
+                    <span class="eyebrow">EXPERIMENT ANALYSIS</span>
+                    <h2>Experiment Results</h2>
+                    <p>Review individual runs and their measured outcomes.</p>
+                </div>
+                <div class="filter-group">
+                    <select id="result-scenario-filter">
+                        <option value="all">All scenarios</option>
+                        <option value="cpu">CPU Stress</option>
+                        <option value="disk">Disk Full</option>
+                        <option value="service">Service Down</option>
+                    </select>
+                    <select id="result-status-filter">
+                        <option value="all">All statuses</option>
+                        <option value="completed">Completed</option>
+                        <option value="incomplete">Incomplete</option>
+                        <option value="ambiguous">Ambiguous</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>INJECTION TIME</th>
+                            <th>SCENARIO</th>
+                            <th>TARGET</th>
+                            <th>DETECTION</th>
+                            <th>DETECTION LATENCY</th>
+                            <th>RECOVERY LATENCY</th>
+                            <th>STATUS</th>
+                        </tr>
+                    </thead>
+                    <tbody id="results-body">
+                        <tr><td colspan="7" class="empty-cell">Loading experiment results...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="table-footer">
+                <span id="result-count">Loading records...</span>
+                <span>Source: Experiment Event Log</span>
+            </div>
+        </section>
+
+        <section class="quality-panel panel">
+            <div class="panel-heading">
+                <div>
+                    <span class="eyebrow">DATA RELIABILITY</span>
+                    <h2>Experiment Data Quality</h2>
+                    <p>Classification of recorded runs and evaluation eligibility.</p>
+                </div>
+            </div>
+
+            <div class="quality-grid">
+                <article class="quality-item">
+                    <span class="quality-dot green-dot"></span>
+                    <div><strong id="quality-completed">--</strong><small>Completed</small></div>
+                </article>
+                <article class="quality-item">
+                    <span class="quality-dot red-dot"></span>
+                    <div><strong id="quality-incomplete">--</strong><small>Incomplete</small></div>
+                </article>
+                <article class="quality-item">
+                    <span class="quality-dot amber-dot"></span>
+                    <div><strong id="quality-ambiguous">--</strong><small>Ambiguous</small></div>
+                </article>
+                <article class="quality-item">
+                    <span class="quality-dot blue-dot"></span>
+                    <div><strong id="quality-unknown">--</strong><small>Unknown detection outcome</small></div>
+                </article>
+            </div>
+
+            <div class="quality-note">
+                <strong>Evaluation scope</strong>
+                <p>
+                    Detection Rate is calculated from completed experiments with a
+                    conclusive detection outcome. Unknown, ambiguous and incomplete
+                    records are excluded from the detection-rate denominator.
+                </p>
+                <p>
+                    Recovery Latency measures the interval between the RECOVER and
+                    RESOLVED events. It does not represent total infrastructure
+                    recovery time.
+                </p>
+            </div>
+        </section>
+
+        <footer>
+            <span>INFRASTRUCTURE MONITORING SYSTEM · N4.7</span>
+            <span>EVALUATION & RESULTS MODULE</span>
+        </footer>
+    </main>
+</div>
+</body>
+</html>

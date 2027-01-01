@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 from experiment_service import experiment_service
 from monitoring_service import get_latest_result, get_monitoring, read_events
 from scenario_service import list_scenarios
+from evaluation_service import get_evaluation
 
 HOST = "127.0.0.1"
 PORT = 8000
@@ -40,6 +41,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, {"events": read_events()})
             elif path == "/api/experiments/results":
                 self._send(200, get_latest_result())
+            elif path == "/api/experiments/evaluation":
+                self._send(200, get_evaluation())
             elif path == "/api/health":
                 self._send(200, {"status": "ok"})
             else:

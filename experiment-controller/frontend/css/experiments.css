@@ -1061,3 +1061,327 @@ footer {
         padding: 12px;
     }
 }
+
+/* ==========================================
+   EXPERIMENT MANAGER - SOFT CYBER UPGRADE
+========================================== */
+
+/* Background atmosphere */
+body {
+    background:
+        radial-gradient(ellipse at 12% 8%, rgba(42, 153, 205, .13), transparent 36%),
+        radial-gradient(ellipse at 88% 15%, rgba(125, 95, 205, .10), transparent 34%),
+        radial-gradient(ellipse at 50% 100%, rgba(38, 160, 160, .07), transparent 40%),
+        #080f1e;
+}
+
+.main-content {
+    background:
+        radial-gradient(circle at 85% 0%, rgba(65, 145, 205, .045), transparent 38%);
+}
+
+/* Overview cards */
+.overview-card {
+    background: linear-gradient(140deg, #1c3455, #14243d);
+    border: 1px solid rgba(100, 170, 220, .23);
+    box-shadow: 0 8px 25px rgba(0, 0, 0, .16);
+    transition: transform .25s ease, border-color .25s ease;
+}
+
+.overview-card.green {
+    background: linear-gradient(140deg, #194044, #142d3a);
+    border-color: rgba(75, 205, 170, .22);
+}
+
+.overview-card.red {
+    background: linear-gradient(140deg, #432d40, #29243a);
+    border-color: rgba(235, 115, 135, .22);
+}
+
+.overview-card.blue {
+    background: linear-gradient(140deg, #203c60, #172943);
+    border-color: rgba(90, 165, 245, .24);
+}
+
+.overview-card:hover {
+    transform: translateY(-2px);
+}
+
+/* Main content panels */
+.content-panel {
+    background: linear-gradient(145deg, #172940, #111f34);
+    border: 1px solid rgba(105, 165, 215, .19);
+    box-shadow:
+        0 10px 28px rgba(0, 0, 0, .14),
+        inset 0 1px 0 rgba(190, 220, 255, .035);
+}
+
+/* Experiment history */
+.experiment-row {
+    background: linear-gradient(135deg, #1b304d, #162740);
+    border: 1px solid rgba(105, 165, 215, .12);
+    transition: background .2s ease, border-color .2s ease;
+}
+
+.experiment-row:hover {
+    background: linear-gradient(135deg, #223c5d, #192e49);
+    border-color: rgba(90, 175, 225, .35);
+}
+
+.experiment-row.selected {
+    background: linear-gradient(135deg, #244267, #1a3150);
+    border-color: #65aaff;
+    box-shadow: 0 0 16px rgba(75, 155, 235, .10);
+}
+
+/* Detail fields */
+.detail-field {
+    background: linear-gradient(140deg, #1c304a, #16263d);
+    border: 1px solid rgba(105, 165, 215, .16);
+}
+
+/* Detail note */
+.detail-note {
+    background: linear-gradient(120deg, rgba(48, 105, 155, .18), rgba(40, 65, 105, .22));
+    border-left-color: #72adff;
+}
+
+/* Event timeline */
+.timeline-content {
+    background: rgba(25, 44, 68, .48);
+    border: 1px solid rgba(105, 165, 215, .10);
+    border-radius: 8px;
+}
+
+.timeline-item:hover .timeline-content {
+    background: rgba(38, 65, 95, .55);
+}
+
+.timeline-marker {
+    box-shadow: 0 0 10px rgba(100, 180, 225, .12);
+}
+
+/* Status tags */
+.status-tag {
+    box-shadow: 0 0 10px rgba(80, 160, 210, .06);
+}
+
+/* ==========================================
+   TYPOGRAPHY - SLIGHTLY LARGER
+========================================== */
+
+/* Page heading */
+.topbar h1 {
+    font-size: 27px;
+}
+
+/* Panel titles */
+.panel-heading h2,
+.panel-heading h3 {
+    font-size: 19px;
+}
+
+/* Panel descriptions */
+.panel-heading p {
+    font-size: 13.5px;
+}
+
+/* Eyebrow labels */
+.eyebrow {
+    font-size: 12px;
+    letter-spacing: 1.15px;
+}
+
+/* Overview labels and values */
+.overview-top span {
+    font-size: 12px;
+}
+
+.overview-card .overview-value,
+.overview-card .overview-number {
+    font-size: 27px;
+}
+
+/* History records */
+.experiment-title {
+    font-size: 14.5px;
+}
+
+.experiment-meta {
+    font-size: 12.5px;
+}
+
+.view-button {
+    font-size: 12.5px;
+}
+
+/* Detail information */
+.detail-field label {
+    font-size: 12px;
+}
+
+.detail-field strong,
+.detail-field .field-value {
+    font-size: 14px;
+}
+
+/* Timeline */
+.timeline-content strong {
+    font-size: 13.5px;
+}
+
+.timeline-content p {
+    font-size: 12.5px;
+}
+
+.timeline-content small,
+.timeline-content time {
+    font-size: 11.5px;
+}
+
+/* Footer and status */
+.table-footer {
+    font-size: 12px;
+}
+
+.status-tag {
+    font-size: 10.5px;
+}
+
+/* Filter controls */
+.filter-group select {
+    font-size: 13px;
+}
+
+
+/* ==========================================
+   HORIZONTAL CYBER LIGHT - LEFT TO RIGHT
+========================================== */
+
+body {
+    background: linear-gradient(
+        105deg,
+        #080f1e 0%,
+        #0b1628 30%,
+        #102039 65%,
+        #142a43 100%
+    ) fixed !important;
+}
+
+.main-content {
+    background:
+        linear-gradient(
+            105deg,
+            rgba(8, 18, 34, 0.18) 0%,
+            rgba(30, 75, 112, 0.05) 48%,
+            rgba(65, 145, 190, 0.09) 100%
+        ) !important;
+}
+
+/* Panels blend into the horizontal atmosphere */
+.content-panel {
+    background: linear-gradient(
+        105deg,
+        rgba(19, 35, 57, 0.96) 0%,
+        rgba(22, 42, 67, 0.96) 55%,
+        rgba(28, 53, 79, 0.96) 100%
+    );
+}
+
+/* Overview cards - preserve their individual accent colors */
+.overview-card {
+    background: linear-gradient(
+        105deg,
+        #172c49 0%,
+        #1b3453 65%,
+        #203d5b 100%
+    );
+}
+
+.overview-card.green {
+    background: linear-gradient(
+        105deg,
+        #173536 0%,
+        #194044 65%,
+        #205052 100%
+    );
+}
+
+.overview-card.red {
+    background: linear-gradient(
+        105deg,
+        #35263a 0%,
+        #432d40 65%,
+        #50364a 100%
+    );
+}
+
+.overview-card.blue {
+    background: linear-gradient(
+        105deg,
+        #192e4c 0%,
+        #203c60 65%,
+        #294b70 100%
+    );
+}
+
+
+/* ==========================================
+   TIMELINE CLEAN + DARKER CYBER BACKGROUND
+========================================== */
+
+/* Darker horizontal ambient background */
+body {
+    background: linear-gradient(
+        105deg,
+        #080f1e 0%,
+        #0b1526 38%,
+        #102039 75%,
+        #14263b 100%
+    ) fixed !important;
+}
+
+.main-content {
+    background: linear-gradient(
+        105deg,
+        rgba(8, 18, 34, 0.12) 0%,
+        rgba(25, 55, 85, 0.025) 55%,
+        rgba(55, 115, 155, 0.045) 100%
+    ) !important;
+}
+
+/* Remove event boxes - clean timeline */
+.timeline-content,
+.timeline-item .timeline-content {
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 2px 0 8px 0 !important;
+}
+
+/* No box on hover */
+.timeline-item:hover .timeline-content {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+/* Keep timeline text readable */
+.timeline-content strong {
+    color: #e2ecf8;
+}
+
+.timeline-content p {
+    color: #9eafc5;
+}
+
+.timeline-content small,
+.timeline-content time {
+    color: #8296af;
+}
+
+/* Slightly soften timeline markers */
+.timeline-marker {
+    box-shadow: 0 0 7px rgba(100, 180, 225, 0.08);
+}

@@ -125,7 +125,9 @@ def get_latest_result() -> dict:
             }
             latest = current
         elif current is not None:
-            if "DETECTED alert=" in message:
+            if "NOT_DETECTED alert=" in message:
+                current["detected"] = None
+            elif "DETECTED alert=" in message:
                 current["detected"] = event
             elif "RECOVER scenario=" in message:
                 current["recovered"] = event
