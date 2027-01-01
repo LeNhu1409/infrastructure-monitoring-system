@@ -19,3 +19,15 @@ secrets/
 
 # Thu m?c tr?ng thái c?a Vagrant
 .vagrant/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Local debug logs
+vagrant/vagrant-debug.log
+
+# Local backup files
+*.bak
+*.before-*
+*.pre-redesign.bak

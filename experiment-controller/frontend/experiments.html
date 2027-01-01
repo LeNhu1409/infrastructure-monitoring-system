@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Experiment Manager | Infrastructure Monitoring</title>
+    <link rel="stylesheet" href="css/experiments.css">
+    <script src="js/experiments.js" defer></script>
+</head>
+<body>
+<div class="app-shell">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-mark">IM</div>
+            <div>
+                <strong>INFRASTRUCTURE</strong>
+                <small>MONITORING SYSTEM</small>
+            </div>
+        </div>
+
+        <div class="nav-label">WORKSPACE</div>
+        <a class="nav-link" href="index.html">
+            <span class="nav-symbol">⌘</span>
+            Scenario Controller
+        </a>
+        <a class="nav-link active" href="experiments.html">
+            <span class="nav-symbol">▤</span>
+            Experiment Manager
+        </a>
+        <a class="nav-link" href="index.html#experiment-results">
+            <span class="nav-symbol">◫</span>
+            Evaluation & Results
+        </a>
+
+        <div class="sidebar-bottom">
+            <span class="connection-dot"></span>
+            <div>
+                <strong>LOCAL LAB</strong>
+                <small>Experiment environment</small>
+            </div>
+        </div>
+    </aside>
+
+    <main class="main-content">
+        <header class="topbar">
+            <div>
+                <div class="breadcrumb">WORKSPACE / EXPERIMENTS</div>
+                <h1>Experiment Manager</h1>
+                <p>Manage experiment records, inspect events and review execution details.</p>
+            </div>
+            <div class="top-actions">
+                <span class="live-indicator"><i></i> LIVE DATA</span>
+                <button id="refresh-button" class="refresh-button">↻ Refresh</button>
+            </div>
+        </header>
+
+        <section class="overview-grid">
+            <article class="overview-card">
+                <div class="overview-top"><span>TOTAL EXPERIMENTS</span><b>01</b></div>
+                <strong id="total-count">--</strong>
+                <small>Recorded injection events</small>
+            </article>
+            <article class="overview-card green">
+                <div class="overview-top"><span>COMPLETED</span><b>✓</b></div>
+                <strong id="completed-count">--</strong>
+                <small>Scenario finished</small>
+            </article>
+            <article class="overview-card red">
+                <div class="overview-top"><span>INCOMPLETE</span><b>!</b></div>
+                <strong id="incomplete-count">--</strong>
+                <small>Failed or interrupted</small>
+            </article>
+            <article class="overview-card blue">
+                <div class="overview-top"><span>RUNNING</span><b>◉</b></div>
+                <strong id="running-count">--</strong>
+                <small>Active experiment</small>
+            </article>
+        </section>
+
+        <section class="manager-workspace">
+
+            <article class="content-panel history-panel">
+                <div class="panel-heading">
+                    <div>
+                        <span class="eyebrow">RECORD MANAGEMENT</span>
+                        <h2>Experiment History</h2>
+                        <p>Select an experiment to inspect its execution.</p>
+                    </div>
+                </div>
+
+                <div class="filter-group">
+                    <select id="scenario-filter">
+                        <option value="all">All scenarios</option>
+                        <option value="cpu">CPU Stress</option>
+                        <option value="disk">Disk Full</option>
+                        <option value="service">Service Down</option>
+                    </select>
+                    <select id="status-filter">
+                        <option value="all">All statuses</option>
+                        <option value="completed">Completed</option>
+                        <option value="running">Running</option>
+                        <option value="incomplete">Incomplete</option>
+                    </select>
+                </div>
+
+                <div class="experiment-list" id="experiment-table">
+                    <div class="empty-cell">Loading experiment records...</div>
+                </div>
+
+                <div class="table-footer">
+                    <span id="record-count">Waiting for records...</span>
+                    <span>Source: Experiment Event Log</span>
+                </div>
+            </article>
+
+            <section class="detail-column">
+
+                <article class="content-panel detail-panel">
+                    <div class="panel-heading">
+                        <div>
+                            <span class="eyebrow">SELECTED RECORD</span>
+                            <h2>Experiment Details</h2>
+                            <p id="detail-subtitle">Select a record to inspect its execution.</p>
+                        </div>
+                        <span id="detail-status" class="status-tag neutral">NO SELECTION</span>
+                    </div>
+
+                    <div class="detail-fields">
+                        <div class="detail-field">
+                            <span>SCENARIO</span>
+                            <strong id="detail-scenario">--</strong>
+                        </div>
+                        <div class="detail-field">
+                            <span>TARGET</span>
+                            <strong id="detail-target">--</strong>
+                        </div>
+                        <div class="detail-field">
+                            <span>INJECTION TIME</span>
+                            <strong id="detail-injection">--</strong>
+                        </div>
+                        <div class="detail-field">
+                            <span>EXPECTED DURATION</span>
+                            <strong id="detail-duration">--</strong>
+                        </div>
+                        <div class="detail-field">
+                            <span>DETECTION TIME</span>
+                            <strong id="detail-detection">--</strong>
+                        </div>
+                        <div class="detail-field">
+                            <span>RECOVERY TIME</span>
+                            <strong id="detail-recovery">--</strong>
+                        </div>
+                    </div>
+
+                    <div class="detail-note" id="detail-note">
+                        Select an experiment from the history table.
+                    </div>
+                </article>
+
+                <article class="content-panel events-panel">
+                    <div class="panel-heading">
+                        <div>
+                            <span class="eyebrow">EVENT CORRELATION</span>
+                            <h2>Execution Events</h2>
+                            <p>Timeline of the selected experiment.</p>
+                        </div>
+                    </div>
+                    <div id="event-timeline" class="event-timeline">
+                        <div class="empty-cell">Select an experiment to view events.</div>
+                    </div>
+                </article>
+
+            </section>
+        </section>
+
+        <footer>
+            <span>INFRASTRUCTURE MONITORING SYSTEM · N4.7</span>
+            <span>EXPERIMENT MANAGEMENT MODULE</span>
+        </footer>
+    </main>
+</div>
+</body>
+</html>

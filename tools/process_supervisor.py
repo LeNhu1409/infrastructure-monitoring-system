@@ -142,17 +142,28 @@ def _send_tree_signal(process, signum, job_handle=None):
         pass
 
 
-def stop_process_tree(process, grace_seconds=1.0, job_handle=None):
-    _send_tree_signal(process, signal.SIGTERM, job_handle)
-    deadline = time.monotonic() + grace_seconds
-    while process.poll() is None and time.monotonic() < deadline:
-        time.sleep(0.05)
-    if os.name != "nt":
-        _send_tree_signal(process, signal.SIGKILL, job_handle)
-    elif process.poll() is None:
-        _send_tree_signal(process, signal.SIGKILL, job_handle)
+def stop_process_tree(process, grace_seconds=90.0, job_handle=None):
+    """Gracefully stop the main command before force-stopping its process tree."""
+    if process.poll() is not None:
+        return
+
+    # Signal only the main process first, allowing its shell traps to run.
     try:
-        process.wait(timeout=3)
+        process.send_signal(signal.SIGTERM)
+    except ProcessLookupError:
+        return
+
+    deadline = time.monotonic() + grace_seconds
+
+    while process.poll() is None and time.monotonic() < deadline:
+        time.sleep(0.1)
+
+    # If cleanup did not finish, force-stop remaining processes.
+    if process.poll() is None:
+        _send_tree_signal(process, signal.SIGKILL, job_handle)
+
+    try:
+        process.wait(timeout=5)
     except subprocess.TimeoutExpired:
         process.kill()
         process.wait()

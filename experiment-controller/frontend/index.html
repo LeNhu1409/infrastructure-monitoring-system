@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Infrastructure Failure Lab</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/app.js" defer></script>
+</head>
+<body>
+<main class="container">
+
+    <header class="hero">
+        <div class="hero-top">
+            <div>
+                <div class="eyebrow">● CONTROLLED FAILURE LAB</div>
+                <h1>Infrastructure Failure Lab</h1>
+                <p>Simulate infrastructure failures. Watch metrics, alerts, and recovery react live.</p>
+            </div>
+            <div class="environment-tag">♢ &nbsp; Use on local lab environment only</div>
+        </div>
+
+        <div class="info-grid">
+            <div class="info-card">
+                <span>MODES</span>
+                <strong>cpu / disk / service</strong>
+                <small>controlled failure scenarios</small>
+            </div>
+            <div class="info-card">
+                <span>WATCH</span>
+                <strong>metrics / health / alerts</strong>
+                <small>Prometheus + Grafana</small>
+            </div>
+            <div class="info-card">
+                <span>ALERT PATH</span>
+                <strong>Prometheus → Alertmanager</strong>
+                <small>detect / notify / resolve</small>
+            </div>
+            <div class="info-card">
+                <span>RECOVERY</span>
+                <strong>stop / verify / record</strong>
+                <small>experiment recovery log</small>
+            </div>
+        </div>
+    </header>
+
+    <section class="status-row">
+        <div class="experiment-status">
+            <div class="status-indicator" id="status-indicator"></div>
+            <div class="status-content">
+                <span class="section-label">EXPERIMENT STATUS</span>
+                <strong id="experiment-status">No experiments running — system nominal</strong>
+                <small id="experiment-description">Awaiting fault injection...</small>
+            </div>
+            <span class="status-pill" id="status-pill">ALL CLEAR</span>
+        </div>
+
+        <div class="monitor-shortcut">
+            <div class="monitor-icon">∿</div>
+            <div class="monitor-copy">
+                <strong>Monitoring Dashboard</strong>
+                <small>View live infrastructure metrics</small>
+            </div>
+            <a href="http://localhost:3000" target="_blank" class="action-button">Open Grafana ↗</a>
+        </div>
+    </section>
+
+
+    <section class="execution-monitor panel" id="live-experiment-monitor" hidden>
+        <div class="panel-heading">
+            <div>
+                <span class="section-label">EXPERIMENT WORKFLOW</span>
+                <h2>Execution Monitor</h2>
+                <p>Track fault injection, detection and recovery milestones.</p>
+            </div>
+            <span class="execution-state" id="execution-state">PREPARING</span>
+        </div>
+
+        <div class="execution-summary">
+            <div>
+                <span>SCENARIO</span>
+                <strong id="live-scenario">--</strong>
+            </div>
+            <div>
+                <span>TARGET</span>
+                <strong id="live-target">--</strong>
+            </div>
+            <div>
+                <span>EXPECTED DURATION</span>
+                <strong id="live-duration">--</strong>
+            </div>
+            <div>
+                <span>ELAPSED TIME</span>
+                <strong id="live-elapsed">00:00</strong>
+            </div>
+        </div>
+
+        <div class="execution-progress-heading">
+            <span>Execution window</span>
+            <strong id="live-progress-text">0%</strong>
+        </div>
+        <div class="execution-progress-track">
+            <div id="live-progress-bar" class="execution-progress-bar"></div>
+        </div>
+
+        <div class="execution-timeline">
+            <div class="execution-timeline-heading">
+                <h3>Experiment milestones</h3>
+                <span>Based on recorded scenario events</span>
+            </div>
+            <div id="execution-timeline" class="execution-steps">
+                <div class="execution-empty">Waiting for experiment events...</div>
+            </div>
+        </div>
+    </section>
+
+    
+    <section class="experiment-control panel" id="experiment-control">
+        <div class="control-heading">
+            <div>
+                <span class="section-label">EXPERIMENT CONTROL</span>
+                <h2>Scenario Console</h2>
+                <p>Select a controlled failure scenario or open the evaluation tools.</p>
+            </div>
+            <span class="control-state" id="control-state">● READY</span>
+        </div>
+
+        <div class="control-scenarios">
+            <article class="control-item cpu-control">
+                <div class="control-item-top">
+                    <span class="control-icon">◷</span>
+                    <span class="severity warning">WARNING</span>
+                </div>
+                <div class="control-item-info">
+                    <strong>CPU Stress</strong>
+                    <small>vm-web · CPU usage</small>
+                </div>
+                <div class="control-actions">
+                    <button class="activate amber-button"
+                            data-scenario="cpu">Activate</button>
+                    <button class="activate red-button stop-button"
+                            data-stop-scenario="cpu" hidden>Stop</button>
+                </div>
+            </article>
+
+            <article class="control-item disk-control">
+                <div class="control-item-top">
+                    <span class="control-icon">ϟ</span>
+                    <span class="severity critical">CRITICAL</span>
+                </div>
+                <div class="control-item-info">
+                    <strong>Disk Full</strong>
+                    <small>vm-db · Disk usage</small>
+                </div>
+                <div class="control-actions">
+                    <button class="activate red-button"
+                            data-scenario="disk">Activate</button>
+                    <button class="activate red-button stop-button"
+                            data-stop-scenario="disk" hidden>Stop</button>
+                </div>
+            </article>
+
+            <article class="control-item service-control">
+                <div class="control-item-top">
+                    <span class="control-icon">▤</span>
+                    <span class="severity critical">CRITICAL</span>
+                </div>
+                <div class="control-item-info">
+                    <strong>Service Down</strong>
+                    <small>vm-web · HTTP probe</small>
+                </div>
+                <div class="control-actions">
+                    <button class="activate red-button"
+                            data-scenario="service">Activate</button>
+                    <button class="activate red-button stop-button"
+                            data-stop-scenario="service" hidden>Stop</button>
+                </div>
+            </article>
+        </div>
+
+        <div class="control-tools">
+            <a href="http://localhost:3000" target="_blank"
+               rel="noopener noreferrer" class="control-tool">
+                <span class="tool-symbol blue">⌁</span>
+                <span><strong>Baseline Analysis</strong>
+                <small>View Prometheus metrics</small></span>
+                <span class="tool-arrow">↗</span>
+            </a>
+
+            <button class="control-tool" id="results-button">
+                <span class="tool-symbol purple">◉</span>
+                <span><strong>Experiment Results</strong>
+                <small>View evaluation summary</small></span>
+                <span class="tool-arrow">→</span>
+            </button>
+
+            <button class="control-tool clear-tool" id="clear-button">
+                <span class="tool-symbol green">✓</span>
+                <span><strong>Clear All</strong>
+                <small>Stop active experiment safely</small></span>
+                <span class="tool-arrow">→</span>
+            </button>
+        </div>
+    </section>
+
+
+    <section class="bottom-section">
+        <div class="panel">
+            <div class="panel-heading">
+                <div>
+                    <h2>Experiment Event Log</h2>
+                    <p>Live sequence of experiment events</p>
+                </div>
+                <span class="live-tag">● LIVE</span>
+            </div>
+            <div id="event-list" class="event-list">
+                <div class="empty-state">No experiment events recorded yet.</div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-heading">
+                <div>
+                    <h2>Evaluation Summary</h2>
+                    <p>Latest experiment measurements</p>
+                </div>
+            </div>
+            <div class="metric">
+                <span>Detection Latency</span>
+                <strong id="detection-latency">--</strong>
+            </div>
+            <div class="metric">
+                <span>Recovery Latency</span>
+                <strong id="recovery-latency">--</strong>
+            </div>
+            <div class="metric">
+                <span>Alert Status</span>
+                <strong id="alert-status">--</strong>
+            </div>
+        </div>
+    </section>
+
+    <footer>
+        <span>INFRASTRUCTURE MONITORING SYSTEM · N4.7</span>
+        <span>Controlled Failure Lab</span>
+    </footer>
+
+</main>
+</body>
+</html>
