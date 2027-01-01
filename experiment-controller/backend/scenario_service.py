@@ -12,6 +12,8 @@ SCENARIOS = {
         "max_duration": 600,
         "target": "vm-web",
         "alert": "HighCpuUsage",
+        "for_seconds": 120,
+        "min_fault_seconds": 180,
     },
     "disk": {
         "name": "Disk Full",
@@ -21,6 +23,8 @@ SCENARIOS = {
         "max_duration": 600,
         "target": "vm-db",
         "alert": "DiskSpaceLowSimulated",
+        "for_seconds": 60,
+        "min_fault_seconds": 90,
     },
     "service": {
         "name": "Service Down",
@@ -30,6 +34,8 @@ SCENARIOS = {
         "max_duration": 300,
         "target": "vm-web",
         "alert": "ServiceDown",
+        "for_seconds": 30,
+        "min_fault_seconds": 60,
     },
 }
 

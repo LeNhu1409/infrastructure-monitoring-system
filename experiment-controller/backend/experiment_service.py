@@ -62,7 +62,8 @@ class ExperimentService:
             stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
             log_path = LOG_DIR / f"{scenario_id}-{stamp}.log"
             status_path = LOG_DIR / f"{scenario_id}-{stamp}.status"
-            timeout = duration + 390
+            # The CPU script watches for at least 240s even on a short spike.
+            timeout = max(duration, 240) + 390
             supervisor_command = [
                 sys.executable, str(SUPERVISOR), "--timeout", str(timeout),
                 "--log", str(log_path), "--status-file", str(status_path), "--", *command,

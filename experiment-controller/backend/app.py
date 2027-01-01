@@ -10,6 +10,9 @@ from evaluation_service import get_evaluation
 
 HOST = "127.0.0.1"
 PORT = 8000
+MAX_BODY = 4096
+ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
+ALLOWED_ORIGINS = {"http://localhost:5500"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -29,6 +32,20 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_OPTIONS(self):
         self._send(204, {})
+
+    def _reject_reason(self):
+        """Why a state-changing request must be refused, or None."""
+        if self.headers.get("Host") not in ALLOWED_HOSTS:
+            return 403, "Host not allowed"
+        # Browsers always send Origin on cross-site POSTs; curl usually does not.
+        origin = self.headers.get("Origin")
+        if origin is not None and origin not in ALLOWED_ORIGINS:
+            return 403, "Origin not allowed"
+        # A non-JSON type would skip the CORS preflight, so require JSON.
+        content_type = self.headers.get("Content-Type", "").split(";")[0]
+        if content_type.strip().lower() != "application/json":
+            return 415, "Content-Type must be application/json"
+        return None
 
     def do_GET(self):
         path = urlparse(self.path).path
@@ -56,10 +73,17 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if length > 4096:
+            if not 0 <= length <= MAX_BODY:
                 self._send(413, {"error": "Request body too large"})
                 return
-            payload = json.loads(self.rfile.read(length) or b"{}")
+            body = self.rfile.read(length)
+            rejected = self._reject_reason()
+            if rejected:
+                self._send(rejected[0], {"error": rejected[1]})
+                return
+            payload = json.loads(body or b"{}")
+            if not isinstance(payload, dict):
+                raise ValueError("JSON body must be an object")
             if path == "/api/experiments/start":
                 result = experiment_service.start(payload.get("scenario"), payload.get("duration"))
                 self._send(202, {"experiment": result})

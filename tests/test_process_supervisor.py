@@ -26,8 +26,10 @@ TREE_CODE = (
 
 def bash_path(path):
     value = Path(path).resolve().as_posix()
+
     if os.name == "nt" and len(value) >= 3 and value[1:3] == ":/":
-        return f"/{value[0].lower()}{value[2:]}"
+        return f"/mnt/{value[0].lower()}{value[2:]}"
+
     return value
 
 

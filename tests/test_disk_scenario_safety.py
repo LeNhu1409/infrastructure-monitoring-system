@@ -11,6 +11,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 HELPER_PATH = ROOT / "vagrant" / "provision" / "disk_scenario_safety.py"
 LIFECYCLE_PATH = ROOT / "scenarios" / "vm" / "disk_scenario_lifecycle.sh"
+def bash_path(path):
+    value = Path(path).resolve().as_posix()
+
+    if sys.platform == "win32" and len(value) >= 3 and value[1:3] == ":/":
+        return f"/mnt/{value[0].lower()}{value[2:]}"
+
+    return value
 sys.dont_write_bytecode = True
 SPEC = importlib.util.spec_from_file_location("disk_scenario_safety", HELPER_PATH)
 SAFETY = importlib.util.module_from_spec(SPEC)
@@ -176,8 +183,8 @@ class DiskScenarioSafetyTests(unittest.TestCase):
     def test_term_signal_runs_cleanup_once(self):
         marker = Path(self.temporary.name) / "cleanup-called"
         script = (
-            f"source '{LIFECYCLE_PATH.as_posix()}'; "
-            f"cleanup_test() {{ printf x >> '{marker.as_posix()}'; }}; "
+            f"source '{bash_path(LIFECYCLE_PATH)}'; "
+            f"cleanup_test() {{ printf x >> '{bash_path(marker)}'; }}; "
             "scenario_install_cleanup_traps cleanup_test; kill -TERM \"$$\""
         )
         result = subprocess.run(

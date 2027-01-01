@@ -32,10 +32,14 @@ if ! vm_ssh "$VM" "systemctl is-active --quiet hkdn-stress.service" >/dev/null 2
   exit 1
 fi
 
+# Theo doi it nhat 240s: rule co "for: 2m", spike ngan van phai cho du lau
+# moi ket luan duoc la canh bao co im lang hay khong.
+WINDOW=$(( DURATION > 240 ? DURATION : 240 ))
+
 START=$SECONDS
 log_event "INJECT scenario=cpu_high vm=$VM duration=${DURATION}s"
 
-if wait_for_alert HighCpuUsage "$DURATION" "$START" 'instance="192.168.56.11:9100"'; then
+if wait_for_alert HighCpuUsage "$WINDOW" "$START" 'instance="192.168.56.11:9100"'; then
   DETECTED=1
 else
   DETECTED=0

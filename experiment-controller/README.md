@@ -10,10 +10,6 @@ Local-only controller for the existing N4.7 VM failure scenarios. It does not re
 - Prometheus reachable at `http://localhost:9090`.
 - Existing VM scenario scripts and `tools/process_supervisor.py`.
 
-## Install the update
-
-Copy the four files from `backend/` into `experiment-controller/backend/`, copy `frontend/js/app.js` into `experiment-controller/frontend/js/app.js`, and copy this README to `experiment-controller/README.md`.
-
 ## Start
 
 From WSL:
@@ -43,6 +39,25 @@ Open `http://localhost:5500` and hard-refresh with `Ctrl+F5`.
 - `GET /api/experiments/results`
 - `POST /api/experiments/start` with `{"scenario":"cpu","duration":300}`
 - `POST /api/experiments/stop` with `{}`
+- `GET /api/experiments/evaluation`
+
+POST requests must send `Content-Type: application/json`. Requests from a browser origin other than `http://localhost:5500` are refused.
+
+## How runs are scored
+
+| Kind | CPU | Disk | Service | Scored as |
+|---|---|---|---|---|
+| fault | >= 180s | >= 90s | >= 60s | detected / not detected |
+| spike | < 120s | < 60s | < 30s | false alarm / silent / unverified |
+| borderline | in between | in between | in between | not scored |
+
+A spike is `silent` only if it was watched long enough for the rule to have fired; otherwise it is `unverified`. `DiskSpaceLow` (the earlier disk rule) is counted under the disk scenario; each record keeps `observed_alert`.
+
+## Tests
+
+```bash
+python3 -m unittest discover -s tests -p 'test_*.py' -v
+```
 
 Allowed scenario IDs are `cpu`, `disk`, and `service`. Durations are validated server-side. Only fixed existing scripts can be started; arbitrary shell commands are never accepted.
 

@@ -13,6 +13,11 @@ ALERT_TO_SCENARIO = {
     config["alert"]: scenario_id
     for scenario_id, config in SCENARIOS.items()
 }
+# Rule cu dung trong cac lan chay dia ngay 11/11; van la kich ban disk.
+ALERT_TO_SCENARIO["DiskSpaceLow"] = "disk"
+
+# Thoi gian tre cho phep sau khi het duration truoc khi coi lan chay do la bi bo do.
+ABANDON_SLACK_SECONDS = 90
 
 EVENT_SCENARIO_TO_ID = {
     "cpu_high": "cpu",
@@ -77,6 +82,38 @@ def read_all_events():
     return events
 
 
+def classify(config, duration):
+    """fault: phai canh bao. spike: khong duoc canh bao. borderline: khong cham."""
+    if duration is None or duration >= config["min_fault_seconds"]:
+        return "fault"
+    if duration < config["for_seconds"]:
+        return "spike"
+    return "borderline"
+
+
+def is_abandoned(experiment, event):
+    config = SCENARIOS[experiment["scenario_id"]]
+    expected = max(
+        experiment["duration_seconds"] or config["default_duration"],
+        config["min_fault_seconds"],
+    )
+    elapsed = (event["time"] - experiment["events"][0]["time"]).total_seconds()
+    return elapsed > expected + ABANDON_SLACK_SECONDS
+
+
+def spike_verdict(experiment):
+    if experiment["kind"] != "spike" or experiment["ambiguous"]:
+        return None
+    if experiment["detected"]:
+        return "false_alarm"
+    window = experiment["observation_window_seconds"]
+    needed = SCENARIOS[experiment["scenario_id"]]["min_fault_seconds"]
+    if experiment["not_detected"] and window is not None and window >= needed:
+        return "silent"
+    # Theo doi ngan hon thoi gian rule can de fire thi chua chung minh duoc gi.
+    return "unverified"
+
+
 def build_experiments():
     experiments = []
     active = defaultdict(list)
@@ -94,6 +131,13 @@ def build_experiments():
 
             # Without an experiment ID, overlapping runs of the
             # same scenario cannot be correlated reliably.
+            # A run that never logged DONE but is long over cannot own
+            # later events: drop it instead of marking both ambiguous.
+            active[scenario_id] = [
+                item for item in active[scenario_id]
+                if not is_abandoned(item, event)
+            ]
+
             if active[scenario_id]:
                 for previous in active[scenario_id]:
                     previous["ambiguous"] = True
@@ -107,6 +151,10 @@ def build_experiments():
                 "target": fields.get("vm", config["target"]),
                 "alert": config["alert"],
                 "duration_seconds": parse_seconds(fields, "duration"),
+                "kind": classify(config, parse_seconds(fields, "duration")),
+                "observed_alert": None,
+                "observation_window_seconds": None,
+                "spike_verdict": None,
                 "injection_time": event["timestamp"],
                 "events": [event],
                 "detected": False,
@@ -140,9 +188,13 @@ def build_experiments():
 
             experiment = candidates[0]
             experiment["events"].append(event)
+            experiment["observed_alert"] = fields.get("alert")
 
             if event_type == "NOT_DETECTED":
                 experiment["not_detected"] = True
+                window = re.search(r"within (\d+)s", event["message"])
+                if window:
+                    experiment["observation_window_seconds"] = int(window.group(1))
             else:
                 experiment["detected"] = True
                 experiment["detection_latency_seconds"] = (
@@ -207,6 +259,7 @@ def build_experiments():
         else:
             experiment["status"] = "incomplete"
 
+        experiment["spike_verdict"] = spike_verdict(experiment)
         experiment["events"].sort(key=lambda item: item["time"])
 
         for event in experiment["events"]:
@@ -220,126 +273,86 @@ def average(values):
     return round(sum(values) / len(values), 2) if values else None
 
 
+def is_detected(item):
+    return item["detected"] and not item["not_detected"]
+
+
+def is_missed(item):
+    return item["not_detected"] and not item["detected"]
+
+
+def detection_metrics(faults):
+    """Same formula for the summary and for each scenario."""
+    detected = [item for item in faults if is_detected(item)]
+    missed = [item for item in faults if is_missed(item)]
+    evaluated = len(detected) + len(missed)
+
+    return {
+        "evaluated": evaluated,
+        "detected": len(detected),
+        "not_detected": len(missed),
+        "unknown": len(faults) - evaluated,
+        "detection_rate": (
+            round(len(detected) / evaluated * 100, 2)
+            if evaluated else None
+        ),
+        "average_detection_latency_seconds": average([
+            item["detection_latency_seconds"] for item in detected
+            if item["detection_latency_seconds"] is not None
+        ]),
+        "average_recovery_latency_seconds": average([
+            item["recovery_latency_seconds"] for item in detected
+            if item["resolved"]
+            and item["recovery_latency_seconds"] is not None
+        ]),
+    }
+
+
+def spike_metrics(items):
+    verdicts = [item["spike_verdict"] for item in items if item["spike_verdict"]]
+
+    return {
+        "total": len(verdicts),
+        "false_alarms": verdicts.count("false_alarm"),
+        "verified_silent": verdicts.count("silent"),
+        "unverified": verdicts.count("unverified"),
+    }
+
+
 def get_evaluation():
     experiments = build_experiments()
-
-    completed = [
-        item for item in experiments
-        if item["status"] == "completed"
-    ]
-
-    detected = [
-        item for item in completed
-        if item["detected"] and not item["not_detected"]
-    ]
-
-    not_detected = [
-        item for item in completed
-        if item["not_detected"] and not item["detected"]
-    ]
-
-    detection_values = [
-        item["detection_latency_seconds"]
-        for item in detected
-        if item["detection_latency_seconds"] is not None
-    ]
-
-    recovery_values = [
-        item["recovery_latency_seconds"]
-        for item in completed
-        if item["detected"]
-        and not item["not_detected"]
-        and item["resolved"]
-        and item["recovery_latency_seconds"] is not None
-    ]
+    # Ambiguous runs are never scored. A run without DONE still counts when
+    # its detection outcome was logged.
+    usable = [item for item in experiments if not item["ambiguous"]]
+    faults = [item for item in usable if item["kind"] == "fault"]
 
     scenarios = []
 
     for scenario_id, config in SCENARIOS.items():
-        records = [
-            item for item in completed
-            if item["scenario_id"] == scenario_id
-        ]
-
-        successful = [
-            item for item in records
-            if item["detected"] and not item["not_detected"]
-        ]
-
-        failed = [
-            item for item in records
-            if item["not_detected"] and not item["detected"]
-        ]
-
-        evaluated = len(successful) + len(failed)
-
-        detection_times = [
-            item["detection_latency_seconds"]
-            for item in successful
-            if item["detection_latency_seconds"] is not None
-        ]
-
-        recovery_times = [
-            item["recovery_latency_seconds"]
-            for item in records
-            if item["detected"]
-            and not item["not_detected"]
-            and item["resolved"]
-            and item["recovery_latency_seconds"] is not None
-        ]
+        records = [item for item in faults if item["scenario_id"] == scenario_id]
         scenarios.append({
             "id": scenario_id,
             "name": config["name"],
             "total": len(records),
-            "evaluated": evaluated,
-            "detected": len(successful),
-            "not_detected": len(failed),
-            "unknown": len(records) - evaluated,
-            "detection_rate": (
-                round(len(successful) / evaluated * 100, 2)
-                if evaluated else None
-            ),
-            "average_detection_latency_seconds": average(
-                detection_times
-            ),
-            "average_recovery_latency_seconds": average(
-                recovery_times
+            **detection_metrics(records),
+            "spikes": spike_metrics(
+                [item for item in usable if item["scenario_id"] == scenario_id]
             ),
         })
 
     summary = {
         "total_experiments": len(experiments),
-        "completed": len(completed),
-        "incomplete": sum(
-            1 for item in experiments
-            if item["status"] == "incomplete"
-        ),
-        "ambiguous": sum(
-            1 for item in experiments
-            if item["status"] == "ambiguous"
-        ),
-        "detected": len(detected),
-        "not_detected": len(not_detected),
-        "detection_rate": (
-            round(len(detected) / len(completed) * 100, 2)
-            if completed else None
-        ),
-        "average_detection_latency_seconds": average(
-            detection_values
-        ),
-        "average_recovery_latency_seconds": average(
-            recovery_values
-        ),
+        **{
+            status: sum(1 for item in experiments if item["status"] == status)
+            for status in ("completed", "incomplete", "ambiguous")
+        },
+        **detection_metrics(faults),
+        "borderline": sum(1 for item in usable if item["kind"] == "borderline"),
+        "spikes": spike_metrics(usable),
     }
 
     return {
         "summary": summary,
         "scenarios": scenarios,
-        "experiments": [
-            {
-                key: value
-                for key, value in item.items()
-            }
-            for item in reversed(experiments)
-        ],
+        "experiments": list(reversed(experiments)),
     }

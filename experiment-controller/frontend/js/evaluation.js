@@ -55,7 +55,10 @@ function renderOverview(data) {
         formatSeconds(summary.average_recovery_latency_seconds);
 
     $("detection-sample").textContent =
-        `${summary.detected} detected / ${summary.detected + summary.not_detected} evaluated`;
+        `${summary.detected}/${summary.evaluated} faults · spikes: ` +
+        `${summary.spikes.false_alarms} false alarm, ` +
+        `${summary.spikes.verified_silent} silent, ` +
+        `${summary.spikes.unverified} unverified`;
 
     $("quality-completed").textContent = summary.completed;
     $("quality-incomplete").textContent = summary.incomplete;
@@ -76,6 +79,7 @@ function renderScenarios(scenarios) {
     }
 
     container.innerHTML = scenarios.map(item => {
+        const hasRate = item.detection_rate !== null;
         const rate = Number(item.detection_rate || 0);
         const color = rate >= 80 ? "var(--green)" :
             rate >= 50 ? "var(--blue)" : "var(--red)";
@@ -84,7 +88,7 @@ function renderScenarios(scenarios) {
             <article class="scenario-card">
                 <h3>${escapeHTML(item.name)}</h3>
                 <div class="scenario-rate" style="color:${color}">
-                    ${number(rate, 2)}%
+                    ${hasRate ? `${number(rate, 2)}%` : "--"}
                 </div>
                 <div class="scenario-meta">
                     Detection rate · ${item.detected}/${item.evaluated} evaluated
@@ -124,12 +128,19 @@ function getStatus(item) {
 }
 
 function getDetection(item) {
+    if (item.spike_verdict === "false_alarm") return "Spike: false alarm";
+    if (item.spike_verdict === "silent") return "Spike: silent";
+    if (item.spike_verdict === "unverified") return "Spike: unverified";
+    if (item.kind === "borderline") return "Not scored";
     if (item.detected) return "Detected";
     if (item.not_detected) return "Not detected";
     return "Unknown";
 }
 
 function getDetectionClass(item) {
+    if (item.spike_verdict === "false_alarm") return "detection-no";
+    if (item.spike_verdict === "silent") return "detection-yes";
+    if (item.kind !== "fault") return "detection-unknown";
     if (item.detected) return "detection-yes";
     if (item.not_detected) return "detection-no";
     return "detection-unknown";
