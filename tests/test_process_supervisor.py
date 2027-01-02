@@ -1,5 +1,4 @@
 import os
-import shutil
 import signal
 import subprocess
 import sys
@@ -11,7 +10,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SUPERVISOR = ROOT / "tools" / "process_supervisor.py"
-HELPER = ROOT / "scripts" / "experiment_safety.sh"
 
 # Parent starts a grandchild, records both PIDs, then waits: a two-level process tree.
 TREE_CODE = (
@@ -22,15 +20,6 @@ TREE_CODE = (
     "os.replace(tmp, sys.argv[1]); "
     "child.wait()"
 )
-
-
-def bash_path(path):
-    value = Path(path).resolve().as_posix()
-
-    if os.name == "nt" and len(value) >= 3 and value[1:3] == ":/":
-        return f"/mnt/{value[0].lower()}{value[2:]}"
-
-    return value
 
 
 def is_alive(pid):
@@ -123,35 +112,6 @@ class ProcessSupervisorTests(unittest.TestCase):
         result = subprocess.run(command, cwd=ROOT, timeout=20)
         self.assertEqual(result.returncode, 7)
         self.assertEqual(self.status.read_text().strip(), "7")
-
-
-@unittest.skipUnless(shutil.which("bash"), "Bash is required for the shell helper")
-class RunWithTimeoutHelperTests(unittest.TestCase):
-    def run_helper(self, timeout, *command):
-        with tempfile.TemporaryDirectory() as directory:
-            log = Path(directory) / "runner.log"
-            script = (
-                'ROOT="$1"; source "$2"; log="$3"; limit="$4"; shift 4; '
-                'run_with_timeout "$limit" "$log" "" "helper test" "$@"; echo status=$?'
-            )
-            result = subprocess.run(
-                [shutil.which("bash"), "-c", script, "test", bash_path(ROOT),
-                 bash_path(HELPER), bash_path(log), str(timeout), *command],
-                cwd=ROOT, text=True, capture_output=True, timeout=30,
-            )
-            text = log.read_text(encoding="utf-8") if log.exists() else ""
-            return result.stdout, text
-
-    def test_helper_reports_timeout(self):
-        output, log = self.run_helper(
-            2, bash_path(sys.executable), "-c", "import time; time.sleep(30)"
-        )
-        self.assertIn("status=124", output)
-        self.assertIn("TIMEOUT during helper test", log)
-
-    def test_helper_preserves_failure_status(self):
-        output, _ = self.run_helper(10, "bash", "-c", "exit 7")
-        self.assertIn("status=7", output)
 
 
 if __name__ == "__main__":

@@ -43,7 +43,6 @@ jobs:
 
       - name: Chạy unit tests cho benchmark, capacity, Telegram, CloudWatch, SLO và health
         run: |
-          python3 -m pip install -r requirements-benchmark.txt
           python3 -m unittest discover -s tests -p 'test_*.py' -v
 
       - name: Kiểm tra cú pháp script kịch bản

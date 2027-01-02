@@ -31,3 +31,4 @@ vagrant/vagrant-debug.log
 *.bak
 *.before-*
 *.pre-redesign.bak
+experiment-controller/backend/logs/
