@@ -7,13 +7,33 @@ SCENARIO_DIR="$(cd -- "$(dirname -- "$_SCENARIO_LIB_SOURCE")" && pwd)"
 RESULTS_DIR="$SCENARIO_DIR/results"
 mkdir -p "$RESULTS_DIR"
 
+# Fingerprint của bộ Prometheus alert rules tại thời điểm source thư viện.
+RULES_FILE="$SCENARIO_DIR/../config/alert.rules.yml"
+
+if [[ ! -f "$RULES_FILE" ]]; then
+  echo "Không tìm thấy alert rules: $RULES_FILE" >&2
+  return 1 2>/dev/null || exit 1
+fi
+
+if ! command -v sha256sum >/dev/null 2>&1; then
+  echo "Thiếu lệnh sha256sum để xác định rule_version." >&2
+  return 1 2>/dev/null || exit 1
+fi
+
+RULE_VERSION="$(sha256sum "$RULES_FILE" | awk '{print substr($1, 1, 12)}')"
+
+if [[ -z "$RULE_VERSION" ]]; then
+  echo "Không thể xác định rule_version." >&2
+  return 1 2>/dev/null || exit 1
+fi
+
 now_iso() {
   date -u +%FT%TZ
 }
 
 # Ghi sự kiện ra màn hình và vào results/events.log.
 log_event() {
-  echo "$(now_iso) $*" | tee -a "$RESULTS_DIR/events.log"
+  echo "$(now_iso) rule_version=$RULE_VERSION $*" | tee -a "$RESULTS_DIR/events.log"
 }
 
 require_prometheus() {
