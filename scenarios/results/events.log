@@ -131,3 +131,59 @@
 2026-12-29T20:18:51Z RECOVER scenario=disk_full vm=vm-db
 2026-12-29T20:19:27Z RESOLVED alert=DiskSpaceLowSimulated resolve_time=36s
 2026-12-29T20:19:27Z DONE scenario=disk_full vm=vm-db
+2026-12-31T23:49:19Z INJECT scenario=cpu_high vm=vm-web duration=300s
+2026-12-31T23:52:14Z DETECTED alert=HighCpuUsage detection_time=175s
+2026-12-31T23:54:23Z RECOVER scenario=cpu_high vm=vm-web
+2026-12-31T23:54:59Z RESOLVED alert=HighCpuUsage resolve_time=36s
+2026-12-31T23:54:59Z DONE scenario=cpu_high vm=vm-web
+2027-01-01T02:36:00Z INJECT scenario=cpu_high vm=vm-web duration=100s
+2027-01-01T02:37:40Z NOT_DETECTED alert=HighCpuUsage within 100s
+2027-01-01T02:37:45Z RECOVER scenario=cpu_high vm=vm-web
+2027-01-01T02:37:45Z RESOLUTION_NOT_APPLICABLE alert=HighCpuUsage reason=never_fired
+2027-01-01T02:37:45Z DONE scenario=cpu_high vm=vm-web
+2027-01-01T03:05:13Z INJECT scenario=cpu_high vm=vm-web duration=300s
+2027-01-01T03:07:59Z DETECTED alert=HighCpuUsage detection_time=166s
+2027-01-01T03:42:16Z INJECT scenario=cpu_high vm=vm-web duration=300s
+2027-01-01T03:44:59Z DETECTED alert=HighCpuUsage detection_time=163s
+2027-01-01T03:47:23Z RECOVER scenario=cpu_high vm=vm-web
+2027-01-01T03:48:55Z INJECT scenario=service_down vm=vm-web service=nginx duration=90s
+2027-01-01T03:49:57Z DETECTED alert=ServiceDown detection_time=62s
+2027-01-01T03:50:30Z RECOVER scenario=service_down vm=vm-web
+2027-01-01T03:50:56Z RESOLVED alert=ServiceDown resolve_time=26s
+2027-01-01T03:50:56Z DONE scenario=service_down vm=vm-web
+2027-01-01T04:38:35Z INJECT scenario=cpu_high vm=vm-web duration=300s
+2027-01-01T04:46:10Z INJECT scenario=service_down vm=vm-web service=nginx duration=90s
+2027-01-01T04:47:13Z DETECTED alert=ServiceDown detection_time=63s
+2027-01-01T04:47:45Z RECOVER scenario=service_down vm=vm-web
+2027-01-01T04:48:12Z RESOLVED alert=ServiceDown resolve_time=27s
+2027-01-01T04:48:12Z DONE scenario=service_down vm=vm-web
+2027-01-01T05:15:05Z INJECT scenario=service_down vm=vm-web service=nginx duration=90s
+2027-01-01T05:16:12Z DETECTED alert=ServiceDown detection_time=67s
+2027-01-01T05:16:39Z RECOVER scenario=service_down vm=vm-web
+2027-01-01T05:17:11Z RESOLVED alert=ServiceDown resolve_time=32s
+2027-01-01T05:17:11Z DONE scenario=service_down vm=vm-web
+2027-01-01T07:05:48Z INJECT scenario=cpu_high vm=vm-web duration=300s
+2027-01-01T07:08:42Z DETECTED alert=HighCpuUsage detection_time=174s
+2027-01-01T07:10:53Z RECOVER scenario=cpu_high vm=vm-web
+2027-01-01T07:11:29Z RESOLVED alert=HighCpuUsage resolve_time=36s
+2027-01-01T07:11:29Z DONE scenario=cpu_high vm=vm-web
+2027-01-01T08:13:37Z INJECT scenario=service_down vm=vm-web service=nginx duration=90s
+2027-01-01T08:14:41Z DETECTED alert=ServiceDown detection_time=64s
+2027-01-01T08:15:12Z RECOVER scenario=service_down vm=vm-web
+2027-01-01T08:15:42Z RESOLVED alert=ServiceDown resolve_time=30s
+2027-01-01T08:15:42Z DONE scenario=service_down vm=vm-web
+2027-01-01T10:23:26Z INJECT scenario=cpu_high vm=vm-web duration=240s
+2027-01-01T10:26:14Z DETECTED alert=HighCpuUsage detection_time=168s
+2027-01-01T10:27:31Z RECOVER scenario=cpu_high vm=vm-web
+2027-01-01T10:27:57Z RESOLVED alert=HighCpuUsage resolve_time=26s
+2027-01-01T10:27:57Z DONE scenario=cpu_high vm=vm-web
+2027-01-01T10:32:37Z INJECT scenario=disk_full vm=vm-db duration=420s
+2027-01-01T10:33:58Z DETECTED alert=DiskSpaceLowSimulated detection_time=81s
+2027-01-01T10:39:44Z RECOVER scenario=disk_full vm=vm-db
+2027-01-01T10:40:12Z RESOLVED alert=DiskSpaceLowSimulated resolve_time=28s
+2027-01-01T10:40:12Z DONE scenario=disk_full vm=vm-db
+2027-01-01T10:42:53Z INJECT scenario=service_down vm=vm-web service=nginx duration=120s
+2027-01-01T10:43:56Z DETECTED alert=ServiceDown detection_time=63s
+2027-01-01T10:44:57Z RECOVER scenario=service_down vm=vm-web
+2027-01-01T10:45:25Z RESOLVED alert=ServiceDown resolve_time=28s
+2027-01-01T10:45:25Z DONE scenario=service_down vm=vm-web
